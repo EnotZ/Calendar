@@ -58,10 +58,10 @@
   ];
 
   // Горизонтальный мир слева направо (единый для ПК и мобилы)
-  const STATION_GAP = 220;
-  const START_X = 64;
-  const FIRST_STATION_X = 180;
-  const WORLD_W = FIRST_STATION_X + 12 * STATION_GAP + 240;
+  const STATION_GAP = 240;
+  const START_X = 48;
+  const FIRST_STATION_X = 264;
+  const WORLD_W = FIRST_STATION_X + 12 * STATION_GAP + 250;
 
   const VISITED_KEY = 'uj_2026_visited_v3';
   const VIEWED_DAYS_KEY = 'uj_2026_viewed_days_v1';
@@ -248,9 +248,20 @@
   let zoneBannerTimer = null;
   let walkScript = [];
   let walkScriptShown = new Set();
+  let walkStartTs = 0;
+  let walkPlannedDurationSec = 6.2;
+  let arrivalWaitUntil = 0;
   let lastActionTs = performance.now();
   let idlePhraseCursor = 0;
   let lockedPhraseCursor = 0;
+  let nolyaPhraseCursor = 0;
+
+  let zhenyaSlipUntil = 0;
+  let fallingSnowClump = null;
+  let specialStar = null;
+  let roadRunner = null;
+  let petalBurstUntil = 0;
+  let lastAmbientEventTs = 0;
 
   const footprints = [];
   const snowPuffs = [];
@@ -400,6 +411,11 @@
       tone(840, 'triangle', 0.22, 0.05, 0.12, 480);
     }
 
+    function catSass() {
+      tone(490, 'sawtooth', 0.10, 0.025, 0, 360);
+      tone(380, 'triangle', 0.16, 0.04, 0.09, 290);
+    }
+
     function boing() {
       tone(220, 'sine', 0.22, 0.06, 0, 520);
     }
@@ -445,6 +461,7 @@
       polaroidSnap,
       birthdayChime,
       catMeow,
+      catSass,
       boing,
       bell,
       firePop,
@@ -1329,29 +1346,46 @@
       timers = [];
     }
 
-    function sampleHeartArcPoints(count, cx, cy, scale) {
-      const dense = 720;
+    // Симметричная разметка сердца: от НИЖНЕЙ точки вверх по обеим дугам к ВНУТРЕННЕМУ центру!
+    function sampleHeartBottomToInner(count, cx, cy, scale) {
+      const dense = 400;
       const raw = [];
       let totalLen = 0;
       for (let i = 0; i <= dense; i++) {
-        const t = (i / dense) * Math.PI * 2;
+        const t = Math.PI * (1 - i / dense);
         const hx = 16 * Math.pow(Math.sin(t), 3);
         const hy = -(13 * Math.cos(t) - 5 * Math.cos(2 * t) - 2 * Math.cos(3 * t) - Math.cos(4 * t)) - 2.3;
-        const x = cx + hx * scale;
-        const y = cy + hy * scale;
+        const x = hx * scale;
+        const y = hy * scale;
         if (i > 0) totalLen += Math.hypot(x - raw[i - 1].x, y - raw[i - 1].y);
         raw.push({ x, y, s: totalLen });
       }
-      const out = [];
-      let cur = 0;
-      for (let k = 0; k < count; k++) {
-        const target = (k / count) * totalLen;
-        while (cur < raw.length - 2 && raw[cur + 1].s < target) cur++;
+
+      const pointAtDist = (dist) => {
+        let cur = 0;
+        while (cur < raw.length - 2 && raw[cur + 1].s < dist) cur++;
         const a = raw[cur], b = raw[cur + 1];
-        const frac = (target - a.s) / ((b.s - a.s) || 1);
-        out.push({ x: a.x + (b.x - a.x) * frac, y: a.y + (b.y - a.y) * frac });
+        const frac = (dist - a.s) / ((b.s - a.s) || 1);
+        return { x: a.x + (b.x - a.x) * frac, y: a.y + (b.y - a.y) * frac };
+      };
+
+      const evenCount = (count % 2 === 0) ? count : count + 1;
+      const pairs = Math.max(1, (evenCount - 2) / 2);
+      const pts = [];
+
+      const bot = pointAtDist(0);
+      pts.push({ x: cx + bot.x, y: cy + bot.y, wave: 0, side: 0 });
+
+      for (let k = 1; k <= pairs; k++) {
+        const p = pointAtDist((k / (pairs + 1)) * totalLen);
+        pts.push({ x: cx - p.x, y: cy + p.y, wave: k, side: -1 });
+        pts.push({ x: cx + p.x, y: cy + p.y, wave: k, side: 1 });
       }
-      return out;
+
+      const inner = pointAtDist(totalLen);
+      pts.push({ x: cx + inner.x, y: cy + inner.y, wave: pairs + 1, side: 0 });
+
+      return pts.slice(0, count);
     }
 
     function resizeFx() {
@@ -1373,12 +1407,13 @@
     }
 
     function spawnBurst() {
-      const cx = window.innerWidth / 2;
-      const cy = window.innerHeight * 0.48;
+      const rect = heartStage.getBoundingClientRect();
+      const cx = rect.width ? (rect.left + rect.width / 2) : (window.innerWidth / 2);
+      const cy = rect.height ? (rect.top + rect.height * 0.34) : (window.innerHeight * 0.42);
       const colors = ['#ffcb3c', '#ff6b86', '#ffffff', '#ffd4a3'];
-      for (let i = 0; i < 48; i++) {
+      for (let i = 0; i < 56; i++) {
         const ang = Math.random() * Math.PI * 2;
-        const spd = 1.6 + Math.random() * 4.5;
+        const spd = 1.6 + Math.random() * 4.8;
         fxSparks.push({
           x: cx, y: cy,
           vx: Math.cos(ang) * spd,
@@ -1427,7 +1462,7 @@
       const padX = cardW * 0.68 + 8;
       const padY = cardH * 0.68 + 8;
       const scale = Math.max(5.5, Math.min((sw / 2 - padX) / 16, (sh / 2 - padY) / 15.2));
-      return { sw, sh, cardW, cardH, pts: sampleHeartArcPoints(count, sw / 2, sh / 2, scale) };
+      return { sw, sh, cardW, cardH, pts: sampleHeartBottomToInner(count, sw / 2, sh / 2, scale) };
     }
 
     function build(replay = false) {
@@ -1437,8 +1472,9 @@
       activeCards = [];
 
       const mob = window.innerWidth < 640;
-      const maxCards = mob ? (CONFIG.heartMaxCardsMobile || 24) : (CONFIG.heartMaxCardsDesktop || 34);
-      const items = MediaLoader.pickHeartItems(mediaStore, maxCards);
+      const rawMax = mob ? (CONFIG.heartMaxCardsMobile || 24) : (CONFIG.heartMaxCardsDesktop || 34);
+      const evenMax = (rawMax % 2 === 0) ? rawMax : rawMax + 1;
+      const items = MediaLoader.pickHeartItems(mediaStore, evenMax);
       const hasReal = mediaStore && mediaStore.totalPhotos > 0;
       finalDemoNote.classList.toggle('hidden', Boolean(hasReal) || items.length === 0);
 
@@ -1453,9 +1489,18 @@
       heartStage.style.setProperty('--hc-w', `${geom.cardW}px`);
       heartStage.style.setProperty('--hc-h', `${geom.cardH}px`);
 
+      const waveStepMs = mob ? 115 : 95;
+      let maxWave = 0;
+
       items.forEach((item, i) => {
+        const pt = geom.pts[i];
+        if (!pt) return;
+        if (pt.wave > maxWave) maxWave = pt.wave;
+
         const card = document.createElement('div');
         card.className = 'heart-card';
+        card.style.zIndex = String(4 + pt.wave);
+
         const mw = document.createElement('div');
         mw.className = 'heart-card-media';
         if (item.type === 'video') {
@@ -1477,13 +1522,15 @@
         }
         card.appendChild(mw);
 
-        const ang = (i / items.length) * Math.PI * 2;
-        const dist = Math.max(geom.sw, geom.sh) * 0.85;
-        card.style.left = `${(geom.sw / 2 + Math.cos(ang) * dist).toFixed(1)}px`;
-        card.style.top = `${(geom.sh / 2 + Math.sin(ang) * dist).toFixed(1)}px`;
+        const dxOut = pt.x - geom.sw / 2;
+        const dyOut = pt.y - geom.sh / 2;
+        const startX = pt.x + dxOut * 0.45;
+        const startY = pt.y + dyOut * 0.45 + 64;
+        card.style.left = `${startX.toFixed(1)}px`;
+        card.style.top = `${startY.toFixed(1)}px`;
         card.style.opacity = '0';
 
-        const finalRot = ((i * 7) % 11 - 5) * 1.6;
+        const finalRot = pt.side === 0 ? 0 : (((i * 7) % 9 - 4) * 1.45);
         card.addEventListener('click', () => {
           const b = mediaStore ? mediaStore.months[item.month] : null;
           const stack = b && b.days[item.day] && b.days[item.day].length ? b.days[item.day] : [item];
@@ -1494,9 +1541,9 @@
         heartCardsLayer.appendChild(card);
         activeCards.push({ el: card, rot: finalRot });
 
-        const delay = (replay ? 40 : 65) + i * (mob ? 52 : 42);
+        const sideMicroDelay = pt.side === 1 ? 30 : 0;
+        const delay = (replay ? 60 : 120) + pt.wave * waveStepMs + sideMicroDelay;
         timers.push(setTimeout(() => {
-          const pt = geom.pts[i];
           card.style.left = `${pt.x.toFixed(1)}px`;
           card.style.top = `${pt.y.toFixed(1)}px`;
           card.style.transform = `translate(-50%, -50%) scale(1) rotate(${finalRot.toFixed(1)}deg)`;
@@ -1505,9 +1552,10 @@
         timers.push(setTimeout(() => card.classList.add('is-landed'), delay + 1020));
       });
 
-      const doneDelay = 70 + items.length * (mob ? 52 : 42) + 880;
+      const doneDelay = (replay ? 60 : 120) + maxWave * waveStepMs + 960;
       timers.push(setTimeout(() => {
         heartStage.classList.add('assembled');
+        Sfx.twinkle();
         spawnBurst();
       }, doneDelay));
     }
@@ -1622,6 +1670,10 @@
     manualCamOffset = 0;
     facingDir = 1;
     walkScript = [];
+    arrivalWaitUntil = 0;
+    roadRunner = null;
+    fallingSnowClump = null;
+    specialStar = null;
     const g = CONFIG.greetingBubble || { who: 'zhenya', text: 'Уль, пошли? Я тут наш 2026 собрал!' };
     showBubble(g.who || 'zhenya', typeof g === 'string' ? g : g.text, 0);
     lastActionTs = performance.now();
@@ -1915,15 +1967,87 @@
     }
   }
 
-  function showBubble(who, text, holdMs = 2600) {
+  const TYPING_CPS = typeof CONFIG.typingCharsPerSec === 'number'
+    ? Math.max(24, Math.min(60, CONFIG.typingCharsPerSec))
+    : 40;
+
+  function calcReadMs(text) {
+    const len = (text || '').length;
+    return Math.max(2400, 1650 + len * 46);
+  }
+
+  function calcTotalLineSec(text) {
+    const len = (text || '').length;
+    return (len / TYPING_CPS) + Math.max(2.15, 1.45 + len * 0.044);
+  }
+
+  function showBubble(who, text, holdMs = null) {
+    const txt = text || '';
+    const effectiveHold = (holdMs === 0) ? 0 : (typeof holdMs === 'number' ? Math.max(holdMs, calcReadMs(txt)) : calcReadMs(txt));
     activeBubble = {
       who: who || 'zhenya',
-      text: text || '',
+      text: txt,
       shown: 0,
       startTs: performance.now(),
-      holdMs,
+      holdMs: effectiveHold,
       lastBlipChar: 0
     };
+  }
+
+  function triggerRoadEvent(eventName, curAnchor) {
+    const now = performance.now();
+    if (eventName === 'snow_drop') {
+      Sfx.stepSnow();
+      fallingSnowClump = {
+        x: curAnchor.x - 8,
+        y: curAnchor.y - 54,
+        targetY: curAnchor.y - 22,
+        landed: false
+      };
+    } else if (eventName === 'shooting_star') {
+      Sfx.twinkle();
+      specialStar = {
+        x: bufW * 0.20,
+        y: horizonY * 0.16,
+        vx: 155,
+        vy: 56,
+        life: 1
+      };
+    } else if (eventName === 'bridge_slip') {
+      Sfx.boing();
+      zhenyaSlipUntil = now + 520;
+      for (let i = 0; i < 8; i++) {
+        snowPuffs.push({
+          x: curAnchor.x - 8 + (Math.random() - 0.5) * 10,
+          y: curAnchor.y + 1,
+          vx: (Math.random() - 0.5) * 32,
+          vy: -12 - Math.random() * 14,
+          life: 1
+        });
+      }
+    } else if (eventName === 'petal_swirl') {
+      Sfx.twinkle();
+      petalBurstUntil = now + 3800;
+    } else if (eventName === 'bunny_hop') {
+      roadRunner = {
+        kind: 'bunny',
+        x: camX + bufW + 14,
+        y: Math.max(horizonY + 14, curAnchor.y - 28),
+        vx: -54,
+        dir: -1,
+        hopPhase: 0
+      };
+    } else if (eventName === 'nolya_peek') {
+      Sfx.catMeow();
+      roadRunner = {
+        kind: 'nolya',
+        x: camX - 18,
+        y: Math.max(horizonY + 15, curAnchor.y - 26),
+        vx: 44,
+        dir: 1,
+        hopPhase: 0
+      };
+    }
   }
 
   function openNode(idx) {
@@ -1985,21 +2109,65 @@
       return;
     }
 
+    // Если уже стоим и ждём дочитывания последней реплики, повторный клик сразу открывает сундук!
+    if (arrivalWaitUntil > 0 && pendingNodeIdx === idx) {
+      arrivalWaitUntil = 0;
+      const arrivedNow = pendingNodeIdx;
+      pendingNodeIdx = null;
+      walkScript = [];
+      facingDir = 1;
+      if (arrivedNow === BDAY_MONTH - 1) Sfx.birthdayChime(); else Sfx.chestOpen();
+      spawnHearts(nodes[arrivedNow].x, nodes[arrivedNow].y, 6);
+      spawnChestBurst(nodes[arrivedNow].x, nodes[arrivedNow].y);
+      triggerZoneBanner(arrivedNow);
+      updateCtaButton();
+      openNode(arrivedNow);
+      return;
+    }
+
     walkScriptShown.clear();
+    arrivalWaitUntil = 0;
+    walkStartTs = performance.now();
+
     const dlgMap = CONFIG.walkDialogues || {};
     const customDlg = dlgMap[idx] || dlgMap[String(idx)];
+    let rawLines = [];
     if (Array.isArray(customDlg) && customDlg.length > 0 && targetPos > walkStartPos) {
-      const len = customDlg.length;
-      walkScript = customDlg.map((entry, i) => ({
-        triggerAt: len === 1 ? 0.12 : (0.05 + (i / len) * 0.88),
-        who: entry.who || (i % 2 === 0 ? 'zhenya' : 'ulyana'),
-        text: entry.text
-      }));
+      rawLines = customDlg;
     } else if (targetPos < walkStartPos) {
-      walkScript = [{ triggerAt: 0.12, who: 'ulyana', text: `Вернёмся в ${nodes[idx].name.toLowerCase()}!` }];
+      rawLines = [{ who: 'ulyana', text: `Вернёмся в ${nodes[idx].name.toLowerCase()}!` }];
     } else {
-      walkScript = [{ triggerAt: 0.15, who: 'zhenya', text: `Идём дальше -> ${nodes[idx].name}!` }];
+      rawLines = [{ who: 'zhenya', text: `Идём дальше -> ${nodes[idx].name}!` }];
     }
+
+    let cursorSec = 0.25;
+    walkScript = rawLines.map((entry, i) => {
+      const startSec = cursorSec;
+      const durSec = calcTotalLineSec(entry.text);
+      cursorSec += durSec;
+      return {
+        startSec,
+        durSec,
+        who: entry.who || (i % 2 === 0 ? 'zhenya' : 'ulyana'),
+        text: entry.text,
+        event: entry.event || null
+      };
+    });
+
+    const spanSamples = Math.abs(targetPos - walkStartPos);
+    if (spanSamples > 180) {
+      walkPlannedDurationSec = Math.min(4.8, Math.max(2.6, spanSamples / 70));
+    } else {
+      walkPlannedDurationSec = Math.max(4.6, cursorSec + 0.35);
+    }
+
+    const hasScriptEvent = walkScript.some(w => w.event);
+    if (!hasScriptEvent && targetPos > walkStartPos && (performance.now() - lastAmbientEventTs > 14000) && Math.random() < 0.22) {
+      lastAmbientEventTs = performance.now();
+      const bgEv = Math.random() < 0.5 ? 'bunny_hop' : 'shooting_star';
+      walkScript.push({ startSec: walkPlannedDurationSec * 0.45, durSec: 0, who: null, text: '', event: bgEv });
+    }
+
     activeBubble = null;
     updateCtaButton();
   }
@@ -2035,9 +2203,23 @@
     lastActionTs = performance.now();
 
     if (p.type === 'cat') {
-      Sfx.catMeow();
-      spawnHearts(p.x, p.y - 4, 5);
-      showBubble('ulyana', 'Мяу! Какой пушистый, забираем его!', 2800);
+      const list = CONFIG.nolyaPhrases || [
+        { who: 'ulyana', text: 'Ноля, иди поглажу! Мур-мур ♥', mood: 'love' },
+        { who: 'zhenya', text: 'Опять смотрит так, будто я ему должен...', mood: 'sass' }
+      ];
+      const item = list[nolyaPhraseCursor % list.length];
+      nolyaPhraseCursor++;
+      if (item.mood === 'sass') {
+        Sfx.catSass();
+        snowPuffs.push({ x: p.x, y: p.y - 10, vx: -10, vy: -14, life: 1 });
+      } else if (item.mood === 'hop') {
+        Sfx.catMeow();
+        spawnChestBurst(p.x, p.y - 4);
+      } else {
+        Sfx.catMeow();
+        spawnHearts(p.x, p.y - 4, 6);
+      }
+      showBubble(item.who || 'ulyana', item.text);
     } else if (p.type === 'snowman') {
       Sfx.boing();
       for (let i = 0; i < 8; i++) {
@@ -2150,34 +2332,36 @@
     const dtSec = Math.min(0.05, Math.max(0.001, (time - prevFrameTime) / 1000));
     prevFrameTime = time;
 
-    // 1. Уютная прогулка (~4.6 сек между месяцами под 3 реплики диалога)
+    // 1. Размеренная прогулка с честными таймингами под чтение всех реплик
     let isWalking = false;
     const diff = targetPos - pathPos;
     if (Math.abs(diff) > 0.3) {
       isWalking = true;
       const totalSpan = Math.max(1, Math.abs(targetPos - walkStartPos));
-      const speedPerSec = totalSpan > 160 ? Math.min(130, totalSpan / 3.1) : 24.0;
+      const speedPerSec = totalSpan / Math.max(2.4, walkPlannedDurationSec);
       const step = Math.min(Math.abs(diff), speedPerSec * dtSec);
       pathPos += Math.sign(diff) * step;
 
       facingDir = diff >= 0 ? 1 : -1;
 
-      if (time - walkAnimTs > 145) {
+      if (time - walkAnimTs > 155) {
         walkAnimTs = time;
         walkStep4 = (walkStep4 + 1) % 4;
       }
 
       const cur = pathSamples[Math.max(0, Math.min(pathSamples.length - 1, Math.floor(pathPos)))];
 
-      const prog = Math.abs(pathPos - walkStartPos) / totalSpan;
+      const walkElapsedSec = (time - walkStartTs) / 1000;
       for (let i = 0; i < walkScript.length; i++) {
-        if (!walkScriptShown.has(i) && prog >= walkScript[i].triggerAt) {
+        const ws = walkScript[i];
+        if (!walkScriptShown.has(i) && walkElapsedSec >= ws.startSec) {
           walkScriptShown.add(i);
-          showBubble(walkScript[i].who, walkScript[i].text, 2200);
+          if (ws.event) triggerRoadEvent(ws.event, cur);
+          if (ws.text) showBubble(ws.who, ws.text);
         }
       }
 
-      if (time - lastFootTs > 195) {
+      if (time - lastFootTs > 210) {
         lastFootTs = time;
         footprints.push({ x: Math.round(cur.x - 7), y: Math.round(cur.y + 1), life: 1 });
         footprints.push({ x: Math.round(cur.x + 7), y: Math.round(cur.y + 2), life: 1 });
@@ -2187,17 +2371,29 @@
       }
     } else if (pendingNodeIdx !== null) {
       pathPos = targetPos;
-      currentNodeIdx = pendingNodeIdx;
-      const arrived = pendingNodeIdx;
-      pendingNodeIdx = null;
-      walkScript = [];
       facingDir = 1;
-      spawnHearts(nodes[arrived].x, nodes[arrived].y, 6);
-      if (arrived === BDAY_MONTH - 1) Sfx.birthdayChime(); else Sfx.chestOpen();
-      spawnChestBurst(nodes[arrived].x, nodes[arrived].y);
-      triggerZoneBanner(arrived);
-      updateCtaButton();
-      openNode(arrived);
+      let needWait = false;
+      if (activeBubble && activeBubble.text) {
+        const typeMs = (activeBubble.text.length / TYPING_CPS) * 1000;
+        const minDoneAt = activeBubble.startTs + typeMs + 1150;
+        if (time < minDoneAt) {
+          arrivalWaitUntil = minDoneAt;
+          needWait = true;
+        }
+      }
+      if (!needWait) {
+        arrivalWaitUntil = 0;
+        currentNodeIdx = pendingNodeIdx;
+        const arrived = pendingNodeIdx;
+        pendingNodeIdx = null;
+        walkScript = [];
+        spawnHearts(nodes[arrived].x, nodes[arrived].y, 6);
+        if (arrived === BDAY_MONTH - 1) Sfx.birthdayChime(); else Sfx.chestOpen();
+        spawnChestBurst(nodes[arrived].x, nodes[arrived].y);
+        triggerZoneBanner(arrived);
+        updateCtaButton();
+        openNode(arrived);
+      }
     } else {
       const anyModalOpen =
         !monthModal.classList.contains('hidden') ||
@@ -2205,7 +2401,7 @@
         !finalModal.classList.contains('hidden') ||
         !finalLockModal.classList.contains('hidden') ||
         !letterModal.classList.contains('hidden');
-      if (!anyModalOpen && time - lastActionTs > 8500) {
+      if (!anyModalOpen && time - lastActionTs > 12000) {
         lastActionTs = time;
         const idles = CONFIG.idlePhrases || [];
         if (idles.length) {
@@ -2310,6 +2506,7 @@
           } else if (p.type === 'cat') {
             const cLift = p.bounceUntil && time < p.bounceUntil ? -Math.round(Math.sin(((p.bounceUntil - time) / 340) * Math.PI) * 6) : 0;
             PixelArt.drawStamp(bufCtx, animAlt ? 'cat_1' : 'cat_2', sx, p.y + cLift);
+            PixelArt.drawPetName(bufCtx, 'Ноля', sx, p.y - 12 + cLift, '#ffe0a3');
           } else if (p.type === 'garland') {
             PixelArt.drawStamp(bufCtx, animAlt ? 'garland_1' : 'garland_2', sx, p.y);
             lightSources.push({ x: sx, y: p.y - 6, r: 26, rgb: [255, 214, 130], a: 0.13 * flickSlow });
@@ -2368,10 +2565,37 @@
     const uScreenX = anchor.x - camX + 8;
     const uScreenY = anchor.y + 2;
 
+    const zSlipY = (zhenyaSlipUntil > time)
+      ? -Math.round(Math.sin(((zhenyaSlipUntil - time) / 520) * Math.PI) * 7)
+      : 0;
     queue.push({
       y: zScreenY,
-      draw: () => PixelArt.drawCharacter(bufCtx, 'zhenya', zScreenX, zScreenY, facingDir, walkStep4, isWalking, time, -13)
+      draw: () => PixelArt.drawCharacter(bufCtx, 'zhenya', zScreenX, zScreenY, facingDir, walkStep4, isWalking, time, -13, zSlipY)
     });
+
+    if (roadRunner) {
+      roadRunner.x += roadRunner.vx * dtSec;
+      roadRunner.hopPhase += dtSec * 12;
+      const rx = roadRunner.x - camX;
+      if ((roadRunner.vx < 0 && rx < -28) || (roadRunner.vx > 0 && rx > bufW + 28)) {
+        roadRunner = null;
+      } else {
+        const rr = roadRunner;
+        queue.push({
+          y: rr.y,
+          draw: () => {
+            const hop = rr.kind === 'bunny' ? -Math.round(Math.abs(Math.sin(rr.hopPhase)) * 5) : (Math.sin(rr.hopPhase) > 0.3 ? -1 : 0);
+            const spName = rr.kind === 'bunny'
+              ? (hop < -2 ? 'bunny_2' : 'bunny_1')
+              : (Math.floor(rr.hopPhase) % 2 === 0 ? 'cat_1' : 'cat_2');
+            PixelArt.drawStamp(bufCtx, spName, rx, rr.y + hop, rr.dir > 0);
+            if (rr.kind === 'nolya') {
+              PixelArt.drawPetName(bufCtx, 'Ноля', rx, rr.y - 12 + hop, '#ffe0a3');
+            }
+          }
+        });
+      }
+    }
     queue.push({
       y: uScreenY,
       draw: () => PixelArt.drawCharacter(bufCtx, 'ulyana', uScreenX, uScreenY, facingDir, (walkStep4 + 2) % 4, isWalking, time, 18)
@@ -2445,12 +2669,57 @@
       bufCtx.globalAlpha = 1;
     }
 
+    if (fallingSnowClump) {
+      fallingSnowClump.y += 95 * dtSec;
+      const fx = Math.round(fallingSnowClump.x - camX);
+      const fy = Math.round(fallingSnowClump.y);
+      bufCtx.fillStyle = '#ffffff';
+      bufCtx.fillRect(fx - 2, fy - 2, 5, 4);
+      bufCtx.fillStyle = '#c8d4e8';
+      bufCtx.fillRect(fx - 1, fy + 1, 3, 1);
+      if (fallingSnowClump.y >= fallingSnowClump.targetY) {
+        zhenyaSlipUntil = time + 260;
+        for (let k = 0; k < 10; k++) {
+          snowPuffs.push({
+            x: fallingSnowClump.x + (Math.random() - 0.5) * 8,
+            y: fallingSnowClump.targetY,
+            vx: (Math.random() - 0.5) * 34,
+            vy: -16 - Math.random() * 14,
+            life: 1
+          });
+        }
+        fallingSnowClump = null;
+      }
+    }
+
+    if (specialStar) {
+      specialStar.x += specialStar.vx * dtSec;
+      specialStar.y += specialStar.vy * dtSec;
+      specialStar.life -= 0.72 * dtSec;
+      if (specialStar.life <= 0) {
+        specialStar = null;
+      } else {
+        const sx = Math.round(specialStar.x), sy = Math.round(specialStar.y);
+        bufCtx.globalAlpha = Math.max(0, specialStar.life);
+        bufCtx.fillStyle = '#ffffff';
+        bufCtx.fillRect(sx, sy, 3, 3);
+        bufCtx.fillStyle = '#ffe878';
+        bufCtx.fillRect(sx - 5, sy - 2, 5, 2);
+        bufCtx.fillStyle = 'rgba(255, 224, 130, 0.55)';
+        bufCtx.fillRect(sx - 12, sy - 4, 7, 1);
+        bufCtx.fillStyle = 'rgba(255, 224, 130, 0.25)';
+        bufCtx.fillRect(sx - 19, sy - 6, 7, 1);
+        bufCtx.globalAlpha = 1;
+        lightSources.push({ x: sx, y: sy, r: 22, rgb: [255, 236, 150], a: 0.35 * specialStar.life });
+      }
+    }
+
     if (!introActive && activeBubble && activeBubble.text) {
       if (!activeBubble.startTs) activeBubble.startTs = time;
       const elapsedSec = Math.max(0, (time - activeBubble.startTs) / 1000);
       const totalChars = activeBubble.text.length;
-      const typedChars = Math.min(totalChars, Math.floor(elapsedSec * 30) + 1);
-      const typingDoneMs = (totalChars / 30) * 1000;
+      const typedChars = Math.min(totalChars, Math.floor(elapsedSec * TYPING_CPS) + 1);
+      const typingDoneMs = (totalChars / TYPING_CPS) * 1000;
       const expired = activeBubble.holdMs > 0 && (time - activeBubble.startTs) > (typingDoneMs + activeBubble.holdMs);
 
       if (!expired) {
@@ -2545,7 +2814,7 @@
         if (f.x < -8) f.x = cw + 6;
         if (f.x > cw + 8) f.x = -6;
 
-        if (seasonIdx === 4 && f.layer === 2) {
+        if ((seasonIdx === 4 || time < petalBurstUntil) && (f.layer === 2 || (time < petalBurstUntil && f.layer === 1))) {
           mapCtx.fillStyle = 'rgba(255, 194, 218, 0.88)';
         } else if ((seasonIdx === 8 || seasonIdx === 9) && f.layer === 2) {
           mapCtx.fillStyle = (i & 1) === 0 ? 'rgba(242, 138, 54, 0.88)' : 'rgba(248, 198, 72, 0.88)';
