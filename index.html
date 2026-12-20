@@ -1,0 +1,247 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
+  <title>Наш 2026 • Ульяна и Женя</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Caveat:wght@500;600;700&family=IBM+Plex+Mono:wght@500;600&family=Nunito:wght@600;700;800;900&display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="style.css">
+</head>
+<body>
+  <canvas id="snow-bg"></canvas>
+
+  <header class="hud">
+    <div class="hud-pill progress-pill">
+      <span class="pill-dot"></span>
+      <span>Пройдено: <strong id="progress-count">0</strong> / 12</span>
+    </div>
+    <div class="hud-actions">
+      <button id="music-btn" class="hud-btn music-btn" aria-pressed="false" title="Включить или выключить фоновую музыку">
+        <span class="music-bars" aria-hidden="true"><i></i><i></i><i></i></span>
+        <span id="music-btn-label" class="music-label">Музыка</span>
+      </button>
+      <button id="reset-btn" class="hud-btn icon-only" title="Сбросить прогресс" aria-label="Сбросить прогресс">↺</button>
+      <button id="final-btn" class="hud-btn final-btn hidden">🎁 Финал</button>
+    </div>
+  </header>
+
+  <main class="stage-shell">
+    <div class="hero-title">
+      <div class="hero-kicker">Зимняя история 2026</div>
+      <h1>Ульяна и Женя</h1>
+      <p class="hero-sub">Нажми на любой месяц на тропинке, чтобы открыть его моменты</p>
+    </div>
+
+    <div class="map-frame">
+      <canvas id="map-canvas"></canvas>
+      <div class="map-vignette"></div>
+      <div id="walk-hint" class="walk-hint">✨ Тапни по месяцу, чтобы пойти туда</div>
+    </div>
+
+    <div class="stage-footer">
+      <div class="status-group">
+        <span id="repo-status" class="stage-badge">Загрузка медиа...</span>
+        <span id="location-label" class="location-label">Сейчас: Старт (Январь)</span>
+      </div>
+      <div class="tool-buttons">
+        <label class="tool-btn" title="Выбери папку photos или всю папку проекта">
+          📂 Проверить свою папку
+          <input type="file" id="local-folder" webkitdirectory multiple hidden>
+        </label>
+        <button id="export-manifest-btn" class="tool-btn accent-outline hidden" title="Сохранить список файлов для быстрого старта на Cloudflare или GitHub">
+          ⬇ media.json
+        </button>
+      </div>
+    </div>
+  </main>
+
+  <!-- Модалка месяца: голосовой плеер + точный календарь 2026 -->
+  <div id="month-modal" class="modal hidden" aria-hidden="true">
+    <div class="modal-card month-card">
+      <button id="close-month" class="close-btn" aria-label="Закрыть">✕</button>
+
+      <div class="month-header">
+        <div class="month-nav-row">
+          <button id="prev-month-btn" class="month-step-btn" title="Предыдущий месяц" aria-label="Предыдущий месяц">‹</button>
+          <div class="month-heading-wrap">
+            <div class="modal-eyebrow" id="month-eyebrow">Месяц 01 • 2026</div>
+            <h2 id="month-title">Январь 2026</h2>
+          </div>
+          <button id="next-month-btn" class="month-step-btn" title="Следующий месяц" aria-label="Следующий месяц">›</button>
+        </div>
+        <div id="month-meta-pill" class="month-meta-pill">0 моментов</div>
+      </div>
+
+      <div id="voice-box" class="voice-player">
+        <button id="voice-play" class="play-btn" aria-label="Воспроизвести голосовое">▶</button>
+        <div class="voice-track">
+          <div class="voice-label-row">
+            <span id="voice-title" class="voice-title">Голосовое на месяц</span>
+            <span id="voice-time" class="voice-time">0:00 / 0:00</span>
+          </div>
+          <div id="voice-wave" class="voice-wave" role="slider" aria-label="Перемотка голосового" tabindex="0"></div>
+        </div>
+        <audio id="voice-audio" preload="metadata"></audio>
+      </div>
+
+      <div id="voice-empty-hint" class="voice-empty-hint hidden">
+        Голосового пока нет. Кинь файл в <code id="voice-folder-hint">audio/01.mp3</code> (подойдут mp3, m4a, ogg, wav)
+      </div>
+
+      <div class="calendar-sheet">
+        <div class="weekdays">
+          <span>Пн</span><span>Вт</span><span>Ср</span><span>Чт</span><span>Пт</span><span class="wknd">Сб</span><span class="wknd">Вс</span>
+        </div>
+        <div id="calendar-grid" class="calendar-grid"></div>
+      </div>
+
+      <div id="month-empty-bar" class="month-empty-bar hidden">
+        <span>Фоток за этот месяц пока нет. Закинь их в <code id="month-folder-hint">photos/01/</code></span>
+      </div>
+      <div id="month-demo-bar" class="month-demo-bar hidden">
+        <span>Демо-пример, как будут выглядеть ваши фотки. Залей свои в <code id="month-demo-folder">photos/01/</code>, и они заменят заглушки.</span>
+      </div>
+    </div>
+  </div>
+
+  <!-- Модалка блокировки финала (если ещё не все 12 месяцев пройдены) -->
+  <div id="final-lock-modal" class="modal final-lock-backdrop hidden" aria-hidden="true">
+    <div class="modal-card final-lock-card">
+      <button id="close-final-lock" class="close-btn" aria-label="Закрыть">✕</button>
+      <div class="modal-eyebrow">Финальный подарок • 2026</div>
+      <h2>Почти добрались ❤️</h2>
+      <p id="lock-desc" class="modal-desc"></p>
+      <div class="final-stats-box">
+        <div><strong id="lock-photos-count">0</strong><span>фото / видео</span></div>
+        <div><strong id="lock-voices-count">0</strong><span>голосовых</span></div>
+        <div><strong id="lock-months-count">0/12</strong><span>пройдено</span></div>
+      </div>
+      <div id="lock-bg-status" class="modal-folder-box"></div>
+      <div class="lock-btn-stack">
+        <button id="lock-continue-btn" class="primary-btn">Продолжить путь</button>
+        <button id="lock-open-anyway-btn" class="ghost-btn">Открыть финал сейчас (превью)</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Полноэкранная финальная сцена: сердце из фотографий -->
+  <div id="final-modal" class="modal final-stage-modal hidden" aria-hidden="true">
+    <canvas id="final-fx-canvas"></canvas>
+    <button id="close-final" class="close-btn final-close-btn" aria-label="Закрыть финал">✕</button>
+
+    <div class="final-inner">
+      <header class="final-header">
+        <div class="final-kicker">2026 • Наше приключение</div>
+        <h2 id="final-title">Спасибо за этот год</h2>
+        <p id="final-subtitle" class="final-subtitle">Ульяна и Женя • 2026</p>
+        <p id="final-demo-note" class="final-demo-note hidden">Показаны демо-открытки. Закинь ваши фото в photos/01..12, и сердце соберётся из них.</p>
+      </header>
+
+      <div id="heart-stage" class="heart-stage">
+        <svg class="heart-glow-svg" viewBox="0 0 200 185" aria-hidden="true">
+          <defs>
+            <radialGradient id="heartAuraGrad" cx="50%" cy="46%" r="52%">
+              <stop offset="0%" stop-color="rgba(255, 102, 146, 0.55)"/>
+              <stop offset="52%" stop-color="rgba(255, 145, 120, 0.16)"/>
+              <stop offset="100%" stop-color="rgba(0, 0, 0, 0)"/>
+            </radialGradient>
+          </defs>
+          <path d="M100 172 C92 165, 16 112, 16 58 C16 26, 41 6, 69 6 C84 6, 94 14, 100 24 C106 14, 116 6, 131 6 C159 6, 184 26, 184 58 C184 112, 108 165, 100 172 Z" fill="url(#heartAuraGrad)" stroke="rgba(255, 198, 214, 0.25)" stroke-width="1.2"/>
+        </svg>
+        <div id="heart-cards-layer" class="heart-cards-layer"></div>
+        <div id="heart-center-caption" class="heart-center-caption">
+          <span id="heart-center-main">12 месяцев рядом</span>
+          <small id="heart-center-sub">нажми на любой снимок</small>
+        </div>
+        <div id="heart-empty-box" class="heart-empty-box hidden">
+          Пока нет ни одной фотки.<br>Закинь их в <code>photos/01..12</code> или включи демо в <code>config.js</code>.
+        </div>
+      </div>
+
+      <footer class="final-actions-bar">
+        <button id="open-letter-btn" class="final-action-btn primary-pill">💌 Новогоднее письмо</button>
+        <button id="replay-heart-btn" class="final-action-btn">↺ Ещё раз</button>
+        <button id="final-music-btn" class="final-action-btn" aria-pressed="false">♫ Музыка</button>
+      </footer>
+    </div>
+  </div>
+
+  <!-- Реалистичный бумажный полароид со скотчем -->
+  <div id="polaroid-modal" class="modal polaroid-backdrop hidden" aria-hidden="true">
+    <div id="polaroid-card" class="polaroid-shell">
+      <div class="tape tape-top"></div>
+      <button id="close-polaroid" class="close-btn paper-close" aria-label="Закрыть полароид">✕</button>
+
+      <div class="polaroid-paper">
+        <div class="paper-grain"></div>
+        <div class="paper-scuff scuff-1"></div>
+        <div class="paper-scuff scuff-2"></div>
+
+        <div class="polaroid-layout">
+          <div class="polaroid-photo-column">
+            <div id="pol-frame" class="polaroid-media-frame">
+              <img id="pol-img" alt="Момент 2026">
+              <video id="pol-video" controls playsinline preload="metadata" class="hidden"></video>
+              <div class="photo-gloss"></div>
+              <div id="pol-film-stamp" class="film-stamp">14.01.26</div>
+
+              <button id="pol-prev" class="media-arrow prev hidden" aria-label="Предыдущее фото">‹</button>
+              <button id="pol-next" class="media-arrow next hidden" aria-label="Следующее фото">›</button>
+              <div id="pol-counter" class="media-counter hidden">1 / 2</div>
+            </div>
+            <div id="pol-dots" class="media-dots hidden"></div>
+            <div class="polaroid-bottom-caption">
+              <span id="pol-demo-tag" class="demo-chip hidden">Демо</span>
+              <span id="pol-signature" class="pol-signature">Ульяна и Женя • 2026</span>
+            </div>
+          </div>
+
+          <div class="polaroid-story-column">
+            <div class="story-meta">
+              <span id="pol-date-badge" class="pol-date-badge">14 января 2026</span>
+              <span id="pol-weekday" class="pol-weekday">среда</span>
+            </div>
+            <div class="story-lines">
+              <p id="pol-caption" class="pol-caption"></p>
+            </div>
+            <div class="story-footer">
+              <span id="pol-file-hint" class="pol-file-hint"></span>
+              <span class="story-heart">♥</span>
+            </div>
+          </div>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- Новогоднее письмо от Жени для Ульяны -->
+  <div id="letter-modal" class="modal letter-backdrop hidden" aria-hidden="true">
+    <div class="letter-shell">
+      <div class="letter-wax-seal" aria-hidden="true">♥</div>
+      <button id="close-letter" class="close-btn paper-close" aria-label="Закрыть письмо">✕</button>
+      <div class="letter-paper">
+        <div class="paper-grain"></div>
+        <div class="letter-content">
+          <div class="letter-eyebrow">С Новым 2027 годом</div>
+          <h3 id="letter-title">Для Ульяны</h3>
+          <p id="letter-body" class="letter-body"></p>
+          <div class="letter-sign-row">
+            <span id="letter-sign" class="letter-sign">Твой Женя</span>
+          </div>
+          <button id="letter-ok" class="letter-close-pill">Закрыть</button>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <div id="toast" class="toast hidden" role="status" aria-live="polite"></div>
+
+  <audio id="bg-audio" loop preload="metadata"></audio>
+  <script src="config.js"></script>
+  <script src="sprites.js"></script>
+  <script src="media.js"></script>
+  <script src="app.js"></script>
+</body>
+</html>
