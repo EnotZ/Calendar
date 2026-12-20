@@ -2,8 +2,12 @@
   const CONFIG = window.SITE_CONFIG || {
     year: 2026,
     names: 'Ульяна и Женя',
+    strictOrder: true,
     showDemoWhenEmpty: true,
-    greetingBubble: 'Пойдём вспоминать наш год?',
+    greetingBubble: { who: 'zhenya', text: 'Ну чё, пошли вспоминать наш 2026?' },
+    walkDialogues: {},
+    lockedPhrases: [{ who: 'zhenya', text: 'Не спеши, всё по порядку!' }],
+    idlePhrases: [{ who: 'ulyana', text: 'Жми кнопку снизу, пошли дальше!' }],
     monthSubtitles: {},
     bgMusicVolume: 0.42,
     bgMusicDuckVolume: 0.08,
@@ -19,6 +23,7 @@
     captions: {}
   };
   const YEAR = CONFIG.year || 2026;
+  const STRICT_ORDER = CONFIG.strictOrder !== false;
   const BG_VOL = typeof CONFIG.bgMusicVolume === 'number' ? Math.max(0.05, Math.min(1, CONFIG.bgMusicVolume)) : 0.42;
   const BG_DUCK_VOL = typeof CONFIG.bgMusicDuckVolume === 'number' ? Math.max(0, Math.min(BG_VOL, CONFIG.bgMusicDuckVolume)) : 0.08;
 
@@ -39,40 +44,24 @@
 
   const WEEKDAYS_FULL = ['воскресенье', 'понедельник', 'вторник', 'среда', 'четверг', 'пятница', 'суббота'];
 
-  // Пиксельные стикеры для углов мини-полароидов в календаре (как на видео 00:10)
   const STICKER_SVGS = [
-    // Красное сердце
     "data:image/svg+xml;charset=UTF-8," + encodeURIComponent(`<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 9 8" shape-rendering="crispEdges"><rect x="1" y="0" width="2" height="1" fill="#18141c"/><rect x="6" y="0" width="2" height="1" fill="#18141c"/><rect x="0" y="1" width="4" height="3" fill="#18141c"/><rect x="5" y="1" width="4" height="3" fill="#18141c"/><rect x="1" y="4" width="7" height="2" fill="#18141c"/><rect x="2" y="6" width="5" height="1" fill="#18141c"/><rect x="3" y="7" width="3" height="1" fill="#18141c"/><rect x="1" y="1" width="2" height="2" fill="#ff5470"/><rect x="6" y="1" width="2" height="2" fill="#e63758"/><rect x="2" y="2" width="5" height="2" fill="#e63758"/><rect x="3" y="4" width="3" height="2" fill="#e63758"/><rect x="4" y="6" width="1" height="1" fill="#e63758"/><rect x="1" y="1" width="1" height="1" fill="#ffc4d0"/></svg>`),
-    // Золотая звёздочка
     "data:image/svg+xml;charset=UTF-8," + encodeURIComponent(`<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 9 9" shape-rendering="crispEdges"><rect x="4" y="0" width="1" height="9" fill="#ffcb3c"/><rect x="0" y="4" width="9" height="1" fill="#ffcb3c"/><rect x="2" y="2" width="5" height="5" fill="#ffcb3c"/><rect x="3" y="3" width="3" height="3" fill="#fff4a8"/><rect x="4" y="4" width="1" height="1" fill="#ffffff"/></svg>`),
-    // Голубая снежинка
     "data:image/svg+xml;charset=UTF-8," + encodeURIComponent(`<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 9 9" shape-rendering="crispEdges"><rect x="4" y="0" width="1" height="9" fill="#5cc2f2"/><rect x="0" y="4" width="9" height="1" fill="#5cc2f2"/><rect x="2" y="2" width="1" height="1" fill="#5cc2f2"/><rect x="6" y="2" width="1" height="1" fill="#5cc2f2"/><rect x="2" y="6" width="1" height="1" fill="#5cc2f2"/><rect x="6" y="6" width="1" height="1" fill="#5cc2f2"/><rect x="3" y="3" width="3" height="3" fill="#c7eeff"/><rect x="4" y="4" width="1" height="1" fill="#ffffff"/></svg>`),
-    // Розовый бантик
     "data:image/svg+xml;charset=UTF-8," + encodeURIComponent(`<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 9 6" shape-rendering="crispEdges"><rect x="0" y="1" width="9" height="4" fill="#18141c"/><rect x="1" y="2" width="2" height="2" fill="#ff85a2"/><rect x="6" y="2" width="2" height="2" fill="#ff85a2"/><rect x="4" y="2" width="1" height="2" fill="#ffd44d"/><rect x="2" y="1" width="1" height="1" fill="#ffc4d6"/><rect x="6" y="1" width="1" height="1" fill="#ffc4d6"/></svg>`)
   ];
 
-  // Безопасные маршруты (не перекрываются верхним левым HUD-блоком!)
-  const DESKTOP_POINTS = [
-    [0.10, 0.72], [0.23, 0.77], [0.36, 0.67], [0.50, 0.76],
-    [0.64, 0.68], [0.78, 0.75], [0.89, 0.61], [0.74, 0.50],
-    [0.57, 0.54], [0.40, 0.48], [0.27, 0.39], [0.48, 0.35],
-    [0.77, 0.32] // Финал рядом с уютным домиком!
-  ];
+  // Горизонтальный мир слева направо (единый для ПК и мобилы)
+  const STATION_GAP = 220;
+  const START_X = 64;
+  const FIRST_STATION_X = 180;
+  const WORLD_W = FIRST_STATION_X + 12 * STATION_GAP + 240;
 
-  const MOBILE_POINTS = [
-    [0.24, 0.80], [0.74, 0.76], [0.26, 0.69], [0.74, 0.64],
-    [0.26, 0.58], [0.74, 0.52], [0.26, 0.46], [0.74, 0.41],
-    [0.26, 0.35], [0.74, 0.30], [0.28, 0.25], [0.70, 0.21],
-    [0.50, 0.16] // Финал сверху под домиком
-  ];
-
-  const VISITED_KEY = 'uj_2026_visited_v2';
+  const VISITED_KEY = 'uj_2026_visited_v3';
   const VIEWED_DAYS_KEY = 'uj_2026_viewed_days_v1';
 
-  // DOM
   const mapCanvas = document.getElementById('map-canvas');
   const mapCtx = mapCanvas.getContext('2d');
-  // Низкоразрешённый пиксельный буфер (nearest-neighbor blit -> 100% crisp pixel art!)
   const bufCanvas = document.createElement('canvas');
   const bufCtx = bufCanvas.getContext('2d');
 
@@ -96,8 +85,6 @@
   const monthModal = document.getElementById('month-modal');
   const closeMonthBtn = document.getElementById('close-month');
   const backToMapBtn = document.getElementById('back-to-map-btn');
-  const prevMonthBtn = document.getElementById('prev-month-btn');
-  const nextMonthBtn = document.getElementById('next-month-btn');
   const monthTitle = document.getElementById('month-title');
   const monthSubtitle = document.getElementById('month-subtitle');
   const calendarGrid = document.getElementById('calendar-grid');
@@ -168,7 +155,6 @@
 
   const bgAudio = document.getElementById('bg-audio');
 
-  // Подставляем тексты из config.js
   hudNames.textContent = CONFIG.names || 'Ульяна и Женя';
   finalTitleEl.textContent = CONFIG.finalTitle || 'Спасибо за этот год';
   finalSubtitleEl.textContent = CONFIG.finalSubtitle || `${CONFIG.names || 'Ульяна и Женя'} • ${YEAR}`;
@@ -186,21 +172,11 @@
       return new Set();
     }
   }
-
   function safeSaveSet(key, setObj) {
-    try {
-      localStorage.setItem(key, JSON.stringify([...setObj]));
-    } catch (_) {}
+    try { localStorage.setItem(key, JSON.stringify([...setObj])); } catch (_) {}
   }
 
   let visited = safeLoadSet(VISITED_KEY);
-  // Совместимость со старым ключом прогресса если человек уже тыкал
-  if (visited.size === 0) {
-    try {
-      const legacy = JSON.parse(localStorage.getItem('uj_2026_visited_v1') || '[]');
-      if (Array.isArray(legacy)) legacy.forEach(n => visited.add(n));
-    } catch (_) {}
-  }
   let viewedDays = safeLoadSet(VIEWED_DAYS_KEY);
 
   let mediaStore = null;
@@ -208,33 +184,52 @@
   let activeDayItems = [];
   let activeSlideIdx = 0;
 
-  // Параметры пиксельного буфера
-  let bufW = 480;
-  let bufH = 270;
-  let horizonY = 48;
+  let bufW = 440;
+  let bufH = 260;
+  let horizonY = 76;
+  let roadBaseY = 176;
   let isMobile = false;
 
   let nodes = [];
   let pathSamples = [];
   let props = [];
-  let currentNodeIdx = 0;
+  let bridgePos = { x: 730, y: 176 };
+
+  let currentNodeIdx = -1;
   let pathPos = 0;
   let targetPos = 0;
+  let walkStartPos = 0;
   let pendingNodeIdx = null;
   let facingDir = 1;
-  let walkFrame = 0;
-  let walkTimer = 0;
+  let walkStep4 = 0;
+  let walkAnimTs = 0;
   let hoveredIdx = -1;
-  let bubbleText = CONFIG.greetingBubble || 'Пойдём вспоминать наш год?';
-  let bubbleUntil = 0; // 0 = постоянно пока не начнём идти
+
+  let camX = 0;
+  let manualCamOffset = 0;
+  let isDraggingCam = false;
+  let dragMoved = false;
+  let dragStartClientX = 0;
+  let dragStartCamX = 0;
+
+  const greet = CONFIG.greetingBubble || { who: 'zhenya', text: 'Ну чё, пошли вспоминать наш 2026?' };
+  let activeBubble = typeof greet === 'string'
+    ? { who: 'zhenya', text: greet, until: 0 }
+    : { who: greet.who || 'zhenya', text: greet.text || '', until: 0 };
+  let walkScript = [];
+  let walkScriptShown = new Set();
+  let lastActionTs = performance.now();
+  let idlePhraseCursor = 0;
+  let lockedPhraseCursor = 0;
 
   const footprints = [];
+  const snowPuffs = [];
   const hearts = [];
-  const flakes = [];
+  const particles = [];
   const smokePuffs = [];
   let lastSmokeTs = 0;
+  let lastFootTs = 0;
 
-  // Голосовой плеер
   const WAVE_BARS = 34;
   let isDemoVoiceMode = false;
   let demoPlaying = false;
@@ -265,28 +260,24 @@
     }
   }
 
-  // =====================================
-  // ФОНОВАЯ МУЗЫКА (своя mp3 или 8-битная зимняя шкатулка!)
-  // =====================================
+  // Фоновая музыка с автоприглушением
   const BgMusic = (() => {
     let wantPlaying = false;
     let userMuted = false;
     let hasRealTrack = false;
     let isDucked = false;
     let fadeRaf = null;
-
     let synthMaster = null;
     let synthTimer = null;
     let step = 0;
+
     const MELODY = [
       659.25, 0, 783.99, 659.25, 587.33, 523.25, 0, 587.33,
       659.25, 0, 880.00, 783.99, 659.25, 0, 587.33, 0,
       523.25, 0, 659.25, 587.33, 523.25, 440.00, 0, 523.25,
       587.33, 0, 493.88, 392.00, 523.25, 0, 0, 0
     ];
-    const BASS = [
-      174.61, 174.61, 196.00, 196.00, 146.83, 146.83, 130.81, 130.81
-    ];
+    const BASS = [174.61, 174.61, 196.00, 196.00, 146.83, 146.83, 130.81, 130.81];
 
     function updateUi() {
       musicBtn.classList.toggle('is-playing', wantPlaying);
@@ -474,8 +465,7 @@
   musicBtn.addEventListener('click', () => BgMusic.toggle());
   finalMusicBtn.addEventListener('click', () => BgMusic.toggle());
 
-  // Сворачивание HUD-карточки (удобно на телефоне)
-  let hudCollapsed = window.innerWidth < 640;
+  let hudCollapsed = window.innerWidth < 680;
   function applyHudCollapse() {
     hudPanel.classList.toggle('is-collapsed', hudCollapsed);
     hudCollapseBtn.textContent = hudCollapsed ? '▼' : '▲';
@@ -487,14 +477,45 @@
   });
   applyHudCollapse();
 
-  // =====================================
-  // ПРОГРЕСС И СЕТКА МЕСЯЦЕВ В HUD
-  // =====================================
   function getNextUnvisited() {
     for (let i = 0; i < 12; i++) {
       if (!visited.has(i)) return i;
     }
     return 12;
+  }
+
+  function isNodeUnlocked(idx) {
+    if (!STRICT_ORDER) return true;
+    const nextIdx = getNextUnvisited();
+    return visited.has(idx) || idx === nextIdx;
+  }
+
+  function updateCtaButton() {
+    const walking = pendingNodeIdx !== null;
+    if (walking) {
+      const targetName = pendingNodeIdx === 12 ? 'ФИНАЛУ' : MONTHS[pendingNodeIdx].name.toUpperCase();
+      ctaIcon.textContent = '••';
+      ctaText.textContent = `ИДЁМ К ${targetName}...`;
+      ctaBtn.classList.add('is-walking');
+      ctaBtn.classList.remove('is-final');
+      return;
+    }
+
+    ctaBtn.classList.remove('is-walking');
+    const nextIdx = getNextUnvisited();
+    if (nextIdx >= 12) {
+      ctaIcon.textContent = '★';
+      ctaText.textContent = 'К ФИНАЛУ!';
+      ctaBtn.classList.add('is-final');
+    } else if (visited.size === 0) {
+      ctaIcon.textContent = '▶';
+      ctaText.textContent = `В ПУТЬ! ${MONTHS[0].name.toUpperCase()}`;
+      ctaBtn.classList.remove('is-final');
+    } else {
+      ctaIcon.textContent = '►';
+      ctaText.textContent = `ДАЛЬШЕ: ${MONTHS[nextIdx].name.toUpperCase()}`;
+      ctaBtn.classList.remove('is-final');
+    }
   }
 
   function renderHudGrid() {
@@ -507,29 +528,18 @@
       const btn = document.createElement('button');
       const b = mediaStore ? mediaStore.months[m.id] : null;
       const hasVoice = Boolean(b && b.voice && b.voice.url);
+      const locked = STRICT_ORDER && !visited.has(idx) && idx !== nextIdx;
+
       btn.className = 'hud-m-btn' +
-        (visited.has(idx) ? ' is-visited' : (idx === nextIdx ? ' is-next' : '')) +
+        (visited.has(idx) ? ' is-visited' : (idx === nextIdx ? ' is-next' : (locked ? ' is-locked' : ''))) +
         (hasVoice ? ' is-voice' : '');
       btn.textContent = m.shortName;
-      btn.title = m.name;
-      btn.addEventListener('click', () => walkToNode(idx));
+      btn.title = locked ? `${m.name} (сначала открой ${MONTHS[nextIdx].name})` : m.name;
+      btn.addEventListener('click', () => requestWalkToNode(idx));
       hudMonthsGrid.appendChild(btn);
     });
 
-    // Обновляем нижнюю аркадную кнопку
-    if (nextIdx >= 12) {
-      ctaIcon.textContent = '★';
-      ctaText.textContent = 'К ФИНАЛУ!';
-      ctaBtn.classList.add('is-final');
-    } else if (visited.size === 0) {
-      ctaIcon.textContent = '▶';
-      ctaText.textContent = `В ПУТЬ! ${MONTHS[0].shortName}`;
-      ctaBtn.classList.remove('is-final');
-    } else {
-      ctaIcon.textContent = '★';
-      ctaText.textContent = `ДАЛЬШЕ! ${MONTHS[nextIdx].shortName}`;
-      ctaBtn.classList.remove('is-final');
-    }
+    updateCtaButton();
   }
 
   function markMonthVisited(idx) {
@@ -538,14 +548,12 @@
     safeSaveSet(VISITED_KEY, visited);
     renderHudGrid();
     if (prev < 12 && visited.size === 12) {
-      showToast('Все 12 месяцев открыты! Подарок разблокирован');
-      spawnHearts(nodes[12].x, nodes[12].y - 10, 8);
+      showToast('Все 12 месяцев открыты! Пора к финальному подарку 🎁');
+      if (nodes[12]) spawnHearts(nodes[12].x, nodes[12].y - 10, 8);
     }
   }
 
-  // =====================================
-  // ГОЛОСОВОЙ ПЛЕЕР
-  // =====================================
+  // Голосовой плеер
   function formatSec(sec) {
     if (!Number.isFinite(sec) || sec < 0) return '0:00';
     const s = Math.floor(sec);
@@ -719,9 +727,7 @@
   voiceWave.addEventListener('pointerup', () => { scrubbing = false; });
   voiceWave.addEventListener('pointercancel', () => { scrubbing = false; });
 
-  // =====================================
-  // НАСТОЛЬНЫЙ КАЛЕНДАРЬ НА СПИРАЛИ
-  // =====================================
+  // Календарь месяца (без стрелок перелистывания!)
   function updateViewedCounter(mNum, bucket) {
     const daysWithMedia = Object.keys(bucket.days);
     const viewedCount = daysWithMedia.filter(d => viewedDays.has(`${mNum}-${d}`)).length;
@@ -735,8 +741,6 @@
     const bucket = mediaStore ? mediaStore.months[mNum] : { folder: info.folder, days: {}, items: [], voice: null, isDemo: false };
 
     markMonthVisited(idx);
-    prevMonthBtn.disabled = idx <= 0;
-    nextMonthBtn.disabled = idx >= 11;
 
     monthTitle.textContent = `${info.name.toUpperCase()} ${YEAR}`;
     const customSub = (CONFIG.monthSubtitles && (CONFIG.monthSubtitles[mNum] || CONFIG.monthSubtitles[String(mNum)])) || '';
@@ -749,8 +753,6 @@
     const firstDayJs = new Date(YEAR, idx, 1).getDay();
     const leadEmpty = (firstDayJs + 6) % 7;
     const totalDays = MediaLoader.daysInMonth(YEAR, mNum);
-
-    // Полные ряды по 7 дней (аккуратная прямоугольная сетка)
     const totalCells = Math.ceil((leadEmpty + totalDays) / 7) * 7;
 
     for (let cellIdx = 0; cellIdx < totalCells; cellIdx++) {
@@ -769,7 +771,7 @@
       if (dayItems.length > 0) {
         const dayKey = `${mNum}-${day}`;
         const isViewed = viewedDays.has(dayKey);
-        const tilt = (((day * 17 + mNum * 5) % 9) - 4) * 1.1;
+        const tilt = (((day * 17 + mNum * 5) % 9) - 4) * 1.05;
 
         cell.className = 'cal-day has-media' + (dayItems.length > 1 ? ' is-stack' : '');
         const numSpan = document.createElement('span');
@@ -777,7 +779,6 @@
         numSpan.textContent = day;
         cell.appendChild(numSpan);
 
-        // Мини-полароид под углом
         const mini = document.createElement('div');
         mini.className = 'mini-polaroid';
         mini.style.setProperty('--tilt', `${tilt.toFixed(1)}deg`);
@@ -813,7 +814,6 @@
           mini.appendChild(multi);
         }
 
-        // Пиксельный стикер на углу мини-полароида
         const sticker = document.createElement('img');
         sticker.className = 'px-sticker';
         sticker.src = STICKER_SVGS[(day + mNum) % STICKER_SVGS.length];
@@ -850,7 +850,6 @@
     }
 
     updateViewedCounter(mNum, bucket);
-
     monthFolderHint.textContent = `photos/${info.folder}/`;
     monthDemoFolder.textContent = `photos/${info.folder}/`;
     monthEmptyBar.classList.toggle('hidden', bucket.items.length > 0 || bucket.isDemo);
@@ -864,28 +863,10 @@
     stopVoice();
     monthModal.classList.add('hidden');
     monthModal.setAttribute('aria-hidden', 'true');
+    lastActionTs = performance.now();
   }
 
-  prevMonthBtn.addEventListener('click', () => {
-    if (openMonthIdx > 0) {
-      currentNodeIdx = openMonthIdx - 1;
-      pathPos = nodes[currentNodeIdx].sampleIdx;
-      targetPos = pathPos;
-      renderMonthCalendar(openMonthIdx - 1);
-    }
-  });
-  nextMonthBtn.addEventListener('click', () => {
-    if (openMonthIdx < 11) {
-      currentNodeIdx = openMonthIdx + 1;
-      pathPos = nodes[currentNodeIdx].sampleIdx;
-      targetPos = pathPos;
-      renderMonthCalendar(openMonthIdx + 1);
-    }
-  });
-
-  // =====================================
-  // ПОЛАРОИД НА ЖЁЛТОМ СКОТЧЕ
-  // =====================================
+  // Полароид на жёлтом скотче
   function renderPolaroidSlide() {
     const item = activeDayItems[activeSlideIdx];
     if (!item) return;
@@ -893,7 +874,7 @@
     const dateObj = new Date(YEAR, item.month - 1, item.day);
     const weekday = WEEKDAYS_FULL[dateObj.getDay()];
 
-    polCaption.textContent = item.caption || `Помнишь этот день?`;
+    polCaption.textContent = item.caption || 'Помнишь этот день?';
     polDateLine.textContent = `${item.day} ${mInfo.gen}, ${weekday}`;
     polDemoTag.classList.toggle('hidden', !item.isDemo);
     polDoodle.textContent = item.day % 3 === 0 ? '★' : (item.day % 2 === 0 ? '♥' : '❄');
@@ -980,9 +961,7 @@
     if (Math.abs(dx) > 40) stepPolaroid(dx < 0 ? 1 : -1);
   }, { passive: true });
 
-  // =====================================
-  // ФИНАЛ: СЕРДЦЕ ИЗ БЕЛЫХ ПОЛАРОИДОВ НА ЧЁРНОМ НЕБЕ
-  // =====================================
+  // Финал: сердце из белых полароидов
   const HeartFinale = (() => {
     let fxRaf = null;
     let fxStars = [];
@@ -1047,8 +1026,7 @@
         const ang = Math.random() * Math.PI * 2;
         const spd = 1.6 + Math.random() * 4.5;
         fxSparks.push({
-          x: cx,
-          y: cy,
+          x: cx, y: cy,
           vx: Math.cos(ang) * spd,
           vy: Math.sin(ang) * spd - 0.8,
           life: 1,
@@ -1220,7 +1198,7 @@
     lockPhotosCount.textContent = mediaStore ? mediaStore.totalPhotos : 0;
     lockVoicesCount.textContent = mediaStore ? mediaStore.totalVoices : 0;
     lockMonthsCount.textContent = `${visited.size}/12`;
-    lockDesc.textContent = `Открыто ${visited.size} из 12 месяцев. Обойди оставшиеся сундуки, или загляни в финал прямо сейчас.`;
+    lockDesc.textContent = `Открыто ${visited.size} из 12 месяцев. Обойди оставшиеся сундуки по дороге, или загляни в финал для проверки.`;
     lockBgStatus.innerHTML = mediaStore && mediaStore.bgAudio
       ? `Фон: <code>${mediaStore.bgAudio.name}</code>`
       : 'Фон: 8-битная мелодия (или закинь <code>audio/bg.mp3</code>)';
@@ -1252,7 +1230,6 @@
     letterModal.setAttribute('aria-hidden', 'true');
   }
 
-  // Слушатели модалок и кнопок
   closeMonthBtn.addEventListener('click', closeMonthModal);
   backToMapBtn.addEventListener('click', closeMonthModal);
   monthModal.addEventListener('click', (e) => { if (e.target === monthModal) closeMonthModal(); });
@@ -1275,8 +1252,8 @@
   letterModal.addEventListener('click', (e) => { if (e.target === letterModal) closeLetter(); });
 
   ctaBtn.addEventListener('click', () => {
-    const nextIdx = getNextUnvisited();
-    walkToNode(nextIdx);
+    if (pendingNodeIdx !== null) return;
+    requestWalkToNode(getNextUnvisited());
   });
 
   resetBtn.addEventListener('click', () => {
@@ -1284,12 +1261,18 @@
     viewedDays.clear();
     safeSaveSet(VISITED_KEY, visited);
     safeSaveSet(VIEWED_DAYS_KEY, viewedDays);
-    currentNodeIdx = 0;
-    pathPos = nodes[0].sampleIdx;
-    targetPos = pathPos;
+    currentNodeIdx = -1;
+    pathPos = 0;
+    targetPos = 0;
     pendingNodeIdx = null;
-    bubbleText = CONFIG.greetingBubble || 'Пойдём вспоминать наш год?';
-    bubbleUntil = 0;
+    manualCamOffset = 0;
+    facingDir = 1;
+    walkScript = [];
+    const g = CONFIG.greetingBubble || { who: 'zhenya', text: 'Ну чё, пошли вспоминать наш 2026?' };
+    activeBubble = typeof g === 'string'
+      ? { who: 'zhenya', text: g, until: 0 }
+      : { who: g.who || 'zhenya', text: g.text || '', until: 0 };
+    lastActionTs = performance.now();
     renderHudGrid();
     showToast('Прогресс сброшен');
   });
@@ -1317,15 +1300,12 @@
       if (e.key === 'Escape') closeMonthModal();
       return;
     }
-    if (e.key === ' ' || e.key === 'Enter' || e.key === 'e' || e.key === 'E' || e.key === 'у' || e.key === 'У') {
+    if ((e.key === ' ' || e.key === 'Enter' || e.key === 'ArrowRight') && pendingNodeIdx === null) {
       e.preventDefault();
-      walkToNode(getNextUnvisited());
+      requestWalkToNode(getNextUnvisited());
     }
   });
 
-  // =====================================
-  // ЗАГРУЗКА МЕДИА И ЛОКАЛЬНАЯ ПРОВЕРКА
-  // =====================================
   function applyMediaStore(store) {
     mediaStore = store;
     repoStatus.textContent = store.sourceLabel;
@@ -1357,52 +1337,22 @@
     showToast('media.json скачан! Закинь в корень репы.');
   });
 
-  // =====================================
-  // ПОСТРОЕНИЕ ПИКСЕЛЬНОЙ КАРТЫ И ТРОПЫ
-  // =====================================
-  function buildSmoothPath(pts) {
-    const raw = [];
-    const segSteps = 26;
-    for (let i = 0; i < pts.length - 1; i++) {
-      const p0 = pts[Math.max(0, i - 1)];
-      const p1 = pts[i];
-      const p2 = pts[i + 1];
-      const p3 = pts[Math.min(pts.length - 1, i + 2)];
-      for (let s = 0; s < segSteps; s++) {
-        const t = s / segSteps;
-        const t2 = t * t;
-        const t3 = t2 * t;
-        const x = 0.5 * (
-          (2 * p1.x) +
-          (-p0.x + p2.x) * t +
-          (2 * p0.x - 5 * p1.x + 4 * p2.x - p3.x) * t2 +
-          (-p0.x + 3 * p1.x - 3 * p2.x + p3.x) * t3
-        );
-        const y = 0.5 * (
-          (2 * p1.y) +
-          (-p0.y + p2.y) * t +
-          (2 * p0.y - 5 * p1.y + 4 * p2.y - p3.y) * t2 +
-          (-p0.y + 3 * p1.y - 3 * p2.y + p3.y) * t3
-        );
-        raw.push({ x, y, nodeAnchor: s === 0 ? i : -1, segmentIdx: i });
-      }
-    }
-    raw.push({ x: pts[pts.length - 1].x, y: pts[pts.length - 1].y, nodeAnchor: pts.length - 1, segmentIdx: pts.length - 1 });
-    return raw;
+  // Построение горизонтального мира слева направо
+  function roadYAt(worldX) {
+    return roadBaseY + Math.sin(worldX * 0.0085) * 14 + Math.cos(worldX * 0.019) * 5;
   }
 
-  function resizeMap() {
+  function buildWorld() {
     const vw = window.innerWidth;
     const vh = window.innerHeight;
-    isMobile = vw < 640;
+    isMobile = vw < 680;
 
-    // Виртуальный пиксельный буфер строго в пропорциях экрана (квадратные пиксели без растяжения!)
     if (isMobile) {
-      bufW = 248;
-      bufH = Math.max(360, Math.round(bufW * (vh / vw)));
+      bufW = 224;
+      bufH = Math.max(330, Math.min(480, Math.round(bufW * (vh / vw))));
     } else {
-      bufH = 288;
-      bufW = Math.max(400, Math.min(620, Math.round(bufH * (vw / vh))));
+      bufH = 276;
+      bufW = Math.max(400, Math.min(600, Math.round(bufH * (vw / vh))));
     }
 
     bufCanvas.width = bufW;
@@ -1413,305 +1363,484 @@
     mapCanvas.height = vh;
     mapCtx.imageSmoothingEnabled = false;
 
-    horizonY = isMobile ? Math.round(bufH * 0.11) : Math.round(bufH * 0.21);
+    horizonY = Math.round(bufH * 0.30);
+    roadBaseY = isMobile ? Math.round(bufH * 0.62) : Math.round(bufH * 0.68);
 
-    const coords = isMobile ? MOBILE_POINTS : DESKTOP_POINTS;
-    nodes = coords.map((pt, idx) => ({
-      index: idx,
-      isFinal: idx === 12,
-      x: Math.round(pt[0] * bufW),
-      y: Math.round(pt[1] * bufH),
-      shortName: idx === 12 ? 'ФИНАЛ' : MONTHS[idx].shortName,
-      name: idx === 12 ? 'Финал' : MONTHS[idx].name,
-      sampleIdx: 0
-    }));
+    nodes = [];
+    for (let idx = 0; idx < 13; idx++) {
+      const isFinal = idx === 12;
+      const wx = FIRST_STATION_X + idx * STATION_GAP;
+      const wy = Math.round(roadYAt(wx));
+      nodes.push({
+        index: idx,
+        isFinal,
+        x: wx,
+        y: wy,
+        shortName: isFinal ? 'ФИНАЛ' : MONTHS[idx].shortName,
+        name: isFinal ? 'Финал' : MONTHS[idx].name,
+        sampleIdx: 0
+      });
+    }
 
-    pathSamples = buildSmoothPath(nodes);
-    nodes.forEach((n, idx) => {
-      const found = pathSamples.findIndex(s => s.nodeAnchor === idx);
-      n.sampleIdx = found >= 0 ? found : 0;
+    pathSamples = [];
+    for (let x = START_X; x <= nodes[12].x; x += 2) {
+      const seg = Math.max(0, Math.floor((x - FIRST_STATION_X) / STATION_GAP));
+      pathSamples.push({
+        x,
+        y: roadYAt(x),
+        segmentIdx: x < FIRST_STATION_X ? -1 : seg
+      });
+    }
+
+    nodes.forEach(n => {
+      let best = 0, bestD = 99999;
+      for (let i = 0; i < pathSamples.length; i++) {
+        const d = Math.abs(pathSamples[i].x - n.x);
+        if (d < bestD) { bestD = d; best = i; }
+      }
+      n.sampleIdx = best;
     });
 
-    pathPos = nodes[currentNodeIdx].sampleIdx;
+    if (currentNodeIdx === -1 && visited.size > 0) {
+      currentNodeIdx = Math.max(...visited);
+    }
+    pathPos = currentNodeIdx >= 0 ? nodes[currentNodeIdx].sampleIdx : 0;
     targetPos = pathPos;
 
-    // Расстановка пиксельного мира и пасхалок по месяцам
+    const bx = Math.round((nodes[2].x + nodes[3].x) / 2);
+    bridgePos = { x: bx, y: Math.round(roadYAt(bx)) };
+
     props = [];
+    props.push({ type: 'signpost', x: START_X + 46, y: Math.round(roadYAt(START_X + 46)) - 22 });
 
-    // Уютный домик с дымком рядом с финалом!
-    props.push({
-      type: 'cabin',
-      x: isMobile ? Math.round(bufW * 0.78) : Math.round(bufW * 0.86),
-      y: isMobile ? Math.round(bufH * 0.15) : Math.round(bufH * 0.26)
-    });
+    const finalX = nodes[12].x;
+    props.push({ type: 'cabin', x: finalX + 62, y: Math.round(roadYAt(finalX)) - 26 });
+    props.push({ type: 'arch', x: finalX - 58, y: Math.round(roadYAt(finalX - 58)) + 4 });
+    props.push({ type: 'xmas', x: finalX - 28, y: Math.round(roadYAt(finalX - 28)) - 26 });
 
-    // Замёрзший прудик возле апреля
-    props.push({
-      type: 'pond',
-      x: Math.max(24, Math.min(bufW - 24, nodes[3].x + (isMobile ? -34 : 0))),
-      y: Math.min(bufH - 22, nodes[3].y + (isMobile ? 6 : 26))
-    });
-
-    // Своя милая пиксельная пасхалка у каждого месяца!
-    const monthLandmarks = [
-      { idx: 0, type: 'signpost', dx: -22, dy: -6 },
-      { idx: 1, type: 'snowman', dx: 22, dy: -2 },
-      { idx: 1, type: 'mailbox', dx: -22, dy: 4 },
-      { idx: 2, type: 'bush_berry', dx: -22, dy: -4 },
-      { idx: 4, type: 'bench', dx: 24, dy: -6 },
-      { idx: 5, type: 'campfire', dx: -24, dy: -2 },
-      { idx: 6, type: 'cat', dx: 20, dy: -12 },
-      { idx: 7, type: 'garland', dx: 0, dy: -22 },
-      { idx: 8, type: 'bush_autumn', dx: 22, dy: -4 },
-      { idx: 9, type: 'pumpkin', dx: -20, dy: -2 },
-      { idx: 10, type: 'woodpile', dx: -22, dy: 2 },
-      { idx: 11, type: 'xmas', dx: -24, dy: -6 }
+    const landmarks = [
+      // Январь: зимняя аллея со снеговиком
+      { x: nodes[0].x - 36, dy: -26, type: 'lamp' },
+      { x: nodes[0].x + 42, dy: -22, type: 'snowman' },
+      { x: nodes[0].x + 92, dy: -24, type: 'fence' },
+      // Февраль: 14 февраля, почтовый ящик с сердцем и фонари
+      { x: nodes[1].x - 30, dy: -22, type: 'mailbox' },
+      { x: nodes[1].x + 36, dy: -26, type: 'lamp' },
+      { x: nodes[1].x + 95, dy: 24, type: 'bush_berry' },
+      // Март: подснежный куст и начало ручья
+      { x: nodes[2].x - 34, dy: -22, type: 'bush_berry' },
+      { x: nodes[2].x + 34, dy: -24, type: 'bare_tree' },
+      // Апрель: замёрзший прудик и первые цветы
+      { x: nodes[3].x + 48, dy: 26, type: 'pond' },
+      { x: nodes[3].x - 32, dy: -22, type: 'flowers' },
+      // Май: цветущие розовые деревья, цветы и скамейка
+      { x: nodes[4].x - 42, dy: -24, type: 'spring_tree' },
+      { x: nodes[4].x + 34, dy: -20, type: 'bench' },
+      { x: nodes[4].x + 76, dy: -26, type: 'spring_tree' },
+      { x: nodes[4].x + 18, dy: 20, type: 'flowers' },
+      { x: nodes[4].x - 74, dy: 22, type: 'flowers' },
+      // Июнь: гирлянды и фонарь
+      { x: nodes[5].x - 34, dy: -24, type: 'lamp' },
+      { x: nodes[5].x + 42, dy: -24, type: 'garland' },
+      { x: nodes[5].x + 96, dy: -22, type: 'spring_tree' },
+      // Июль: летний костёр и поленница
+      { x: nodes[6].x - 34, dy: -22, type: 'campfire' },
+      { x: nodes[6].x - 56, dy: -24, type: 'woodpile' },
+      { x: nodes[6].x + 42, dy: -20, type: 'bench' },
+      // Август: рыжий котик, гирлянда и фонарь
+      { x: nodes[7].x - 30, dy: -20, type: 'cat' },
+      { x: nodes[7].x + 36, dy: -26, type: 'lamp' },
+      { x: nodes[7].x + 94, dy: -24, type: 'garland' },
+      // Сентябрь: золотые осенние деревья и кусты
+      { x: nodes[8].x - 42, dy: -26, type: 'autumn_tree' },
+      { x: nodes[8].x + 36, dy: -20, type: 'bush_autumn' },
+      { x: nodes[8].x + 92, dy: -26, type: 'autumn_tree' },
+      // Октябрь: светящаяся тыква, клён и заборчик
+      { x: nodes[9].x - 32, dy: -20, type: 'pumpkin' },
+      { x: nodes[9].x + 38, dy: -26, type: 'autumn_tree' },
+      { x: nodes[9].x + 92, dy: -22, type: 'fence' },
+      { x: nodes[9].x - 72, dy: 24, type: 'bush_autumn' },
+      // Ноябрь: поленница, фонарь и костёр
+      { x: nodes[10].x - 36, dy: -22, type: 'woodpile' },
+      { x: nodes[10].x + 36, dy: -26, type: 'lamp' },
+      { x: nodes[10].x + 88, dy: -22, type: 'campfire' },
+      // Декабрь: нарядная ёлка, снеговик, гирлянда и фонари
+      { x: nodes[11].x - 38, dy: -24, type: 'xmas' },
+      { x: nodes[11].x + 36, dy: -20, type: 'snowman' },
+      { x: nodes[11].x + 86, dy: -26, type: 'lamp' },
+      { x: nodes[11].x + 128, dy: -24, type: 'garland' }
     ];
-    monthLandmarks.forEach(lm => {
-      const n = nodes[lm.idx];
-      const lx = Math.max(14, Math.min(bufW - 14, n.x + lm.dx));
-      const ly = Math.max(horizonY + 12, Math.min(bufH - 12, n.y + lm.dy));
-      props.push({ type: lm.type, x: lx, y: ly });
+
+    landmarks.forEach(lm => {
+      const ly = Math.max(horizonY + 12, Math.min(bufH - 12, Math.round(roadYAt(lm.x) + lm.dy)));
+      props.push({ type: lm.type, x: lm.x, y: ly });
     });
 
-    // Викторианские фонари вдоль дороги
-    const lampList = isMobile ? [0, 4, 8, 12] : [1, 5, 9, 12];
-    lampList.forEach((ni, i) => {
-      const n = nodes[ni];
-      const lx = Math.max(12, Math.min(bufW - 12, n.x + (i % 2 === 0 ? -18 : 18)));
-      const ly = Math.max(horizonY + 14, Math.min(bufH - 14, n.y - 10));
-      props.push({ type: 'lamp', x: lx, y: ly });
-    });
-
-    // Заснеженные ёлки и голые деревья (не мешают тропинке, домику и HUD)
-    const treeCount = isMobile ? 28 : 44;
-    for (let i = 0; i < treeCount; i++) {
-      const tx = Math.round((0.03 + ((i * 0.371 + 0.05) % 0.94)) * bufW);
-      const ty = Math.round(horizonY + 8 + ((i * 0.618) % 0.92) * (bufH - horizonY - 14));
-
-      // Оставляем место под верхним левым HUD-блоком на ПК
-      if (!isMobile && tx < 118 && ty < 90) continue;
-
-      let blocked = false;
-      for (const n of nodes) {
-        if (Math.hypot(tx - n.x, ty - n.y) < 28) { blocked = true; break; }
-      }
-      if (!blocked) {
-        for (let j = 0; j < pathSamples.length; j += 4) {
-          if (Math.hypot(tx - pathSamples[j].x, ty - pathSamples[j].y) < 18) { blocked = true; break; }
-        }
-      }
-      if (!blocked) {
-        for (const p of props) {
-          if (Math.hypot(tx - p.x, ty - p.y) < (p.type === 'cabin' ? 32 : 20)) { blocked = true; break; }
-        }
-      }
-      if (!blocked) {
-        const pick = i % 5 === 0 ? 'bare_tree' : (i % 2 === 0 ? 'pine_tall' : 'pine_small');
-        props.push({ type: pick, x: tx, y: ty });
+    for (let x = 96; x < WORLD_W - 100; x += 265) {
+      if (Math.abs(x - bridgePos.x) < 42) continue;
+      const tooClose = props.some(p => Math.abs(p.x - x) < 26 && p.y < roadYAt(x));
+      if (!tooClose) {
+        props.push({ type: 'lamp', x, y: Math.round(roadYAt(x)) - 25 });
       }
     }
 
-    // Пиксельные снежинки в двух слоях
-    flakes.length = 0;
-    const flakeCount = isMobile ? 34 : 58;
-    for (let i = 0; i < flakeCount; i++) {
-      flakes.push({
+    for (let x = 24; x < WORLD_W - 24; x += 38) {
+      if (Math.abs(x - bridgePos.x) < 34) continue;
+      const monthApprox = Math.max(0, Math.min(12, Math.floor((x - FIRST_STATION_X + 110) / STATION_GAP)));
+
+      const topY = Math.round(horizonY + 14 + ((x * 13) % Math.max(12, roadBaseY - horizonY - 46)));
+      const blockedTop = props.some(p => Math.hypot(p.x - x, p.y - topY) < 26) ||
+        nodes.some(n => Math.hypot(n.x - x, n.y - topY) < 30);
+      if (!blockedTop && topY < roadYAt(x) - 20) {
+        let treeType = (x % 76 === 0) ? 'pine_tall' : 'pine_small';
+        if (monthApprox === 4 || monthApprox === 5) treeType = (x % 76 === 0) ? 'spring_tree' : 'pine_small';
+        else if (monthApprox === 8 || monthApprox === 9) treeType = (x % 76 === 0) ? 'autumn_tree' : 'bare_tree';
+        else if (monthApprox === 2 || monthApprox === 10) treeType = (x % 114 === 0) ? 'bare_tree' : 'pine_tall';
+        props.push({ type: treeType, x: x + ((x * 7) % 13) - 6, y: topY });
+      }
+
+      const botBase = Math.round(roadYAt(x) + 34 + ((x * 11) % 24));
+      if (botBase < bufH - 18 && (x % 114 === 24)) {
+        const blockedBot = props.some(p => Math.hypot(p.x - x, p.y - botBase) < 30);
+        if (!blockedBot) {
+          const fgType = (monthApprox === 8 || monthApprox === 9) ? 'bush_autumn' : ((monthApprox === 4 || monthApprox === 5) ? 'flowers' : 'pine_small');
+          props.push({ type: fgType, x, y: botBase });
+        }
+      }
+    }
+
+    const anchor = pathSamples[Math.round(pathPos)] || { x: START_X };
+    camX = clampCam(anchor.x - bufW * (isMobile ? 0.35 : 0.32));
+
+    particles.length = 0;
+    const pCount = isMobile ? 36 : 56;
+    for (let i = 0; i < pCount; i++) {
+      particles.push({
         x: Math.random() * bufW,
         y: Math.random() * bufH,
-        speed: 0.14 + Math.random() * 0.25,
+        speed: 0.16 + Math.random() * 0.28,
         drift: Math.random() * Math.PI * 2,
         big: i % 5 === 0
       });
     }
   }
 
-  function spawnHearts(x, y, count = 4) {
+  function clampCam(val) {
+    return Math.max(0, Math.min(Math.max(0, WORLD_W - bufW), val));
+  }
+
+  function spawnHearts(wx, wy, count = 4) {
     for (let i = 0; i < count; i++) {
       hearts.push({
-        x: x + (Math.random() - 0.5) * 14,
-        y: y - 18 + (Math.random() - 0.5) * 6,
-        vy: -0.28 - Math.random() * 0.2,
+        x: wx + (Math.random() - 0.5) * 14,
+        y: wy - 18 + (Math.random() - 0.5) * 6,
+        vy: -0.3 - Math.random() * 0.2,
         life: 1
       });
     }
   }
 
-  function setBubble(text, durationMs = 2600) {
-    bubbleText = text;
-    bubbleUntil = durationMs > 0 ? performance.now() + durationMs : 0;
+  function showBubble(who, text, durationMs = 2600) {
+    activeBubble = {
+      who: who || 'zhenya',
+      text,
+      until: durationMs > 0 ? performance.now() + durationMs : 0
+    };
   }
 
   function openNode(idx) {
+    lastActionTs = performance.now();
     if (nodes[idx].isFinal) {
-      setBubble('Ну что, открываем?', 2600);
+      showBubble('ulyana', 'Вау, открываем финал!', 2500);
       openFinalFlow(false);
     } else {
       const m = MONTHS[idx];
       const hasVoice = Boolean(mediaStore && mediaStore.months[m.id].voice);
-      setBubble(hasVoice ? `${m.name}! Тут голосовое!` : `${m.name}! Помнишь?`, 2500);
+      showBubble(
+        idx % 2 === 0 ? 'zhenya' : 'ulyana',
+        hasVoice ? `${m.name}! Слушай голосовое!` : `${m.name}! Глянем фотки?`,
+        2600
+      );
       renderMonthCalendar(idx);
     }
   }
 
-  function walkToNode(idx) {
+  function requestWalkToNode(idx) {
+    if (idx < 0 || idx >= nodes.length) return;
+    lastActionTs = performance.now();
+
     if (isMobile && !hudCollapsed) {
       hudCollapsed = true;
       applyHudCollapse();
     }
+
+    if (!isNodeUnlocked(idx)) {
+      if (idx === 12) {
+        openFinalLock();
+        return;
+      }
+      const list = CONFIG.lockedPhrases || [{ who: 'zhenya', text: 'Не спеши, всё по порядку!' }];
+      const line = list[lockedPhraseCursor % list.length];
+      lockedPhraseCursor++;
+      showBubble(line.who, line.text, 2800);
+      return;
+    }
+
+    manualCamOffset = 0;
     pendingNodeIdx = idx;
+    walkStartPos = pathPos;
     targetPos = nodes[idx].sampleIdx;
-    if (Math.abs(targetPos - pathPos) < 1) {
+
+    if (Math.abs(targetPos - pathPos) < 2) {
       currentNodeIdx = idx;
       pendingNodeIdx = null;
-      spawnHearts(nodes[idx].x, nodes[idx].y, 3);
+      spawnHearts(nodes[idx].x, nodes[idx].y, 4);
       openNode(idx);
-    } else {
-      bubbleText = '';
+      updateCtaButton();
+      return;
     }
+
+    walkScriptShown.clear();
+    const dlgMap = CONFIG.walkDialogues || {};
+    const customDlg = dlgMap[idx] || dlgMap[String(idx)];
+    if (Array.isArray(customDlg) && customDlg.length > 0 && targetPos > walkStartPos) {
+      walkScript = customDlg.map((entry, i) => ({
+        triggerAt: i === 0 ? 0.08 : Math.min(0.84, 0.1 + (i / customDlg.length) * 0.8),
+        who: entry.who || (i % 2 === 0 ? 'zhenya' : 'ulyana'),
+        text: entry.text
+      }));
+    } else if (targetPos < walkStartPos) {
+      walkScript = [{ triggerAt: 0.12, who: 'ulyana', text: `Вернёмся в ${nodes[idx].name.toLowerCase()}!` }];
+    } else {
+      walkScript = [{ triggerAt: 0.15, who: 'zhenya', text: `Идём дальше -> ${nodes[idx].name}!` }];
+    }
+    activeBubble = null;
+    updateCtaButton();
   }
 
-  function canvasToBuf(evt) {
+  function screenToWorld(clientX, clientY) {
     const rect = mapCanvas.getBoundingClientRect();
-    const cx = evt.touches ? evt.touches[0].clientX : evt.clientX;
-    const cy = evt.touches ? evt.touches[0].clientY : evt.clientY;
-    return {
-      x: ((cx - rect.left) / rect.width) * bufW,
-      y: ((cy - rect.top) / rect.height) * bufH
-    };
+    const bx = ((clientX - rect.left) / rect.width) * bufW;
+    const by = ((clientY - rect.top) / rect.height) * bufH;
+    return { wx: bx + camX, wy: by };
   }
 
-  function findHit(x, y) {
-    const rad = isMobile ? 20 : 18;
+  function findHitNode(wx, wy) {
+    const rad = isMobile ? 22 : 20;
     for (let i = 0; i < nodes.length; i++) {
-      if (Math.hypot(x - nodes[i].x, y - (nodes[i].y - 3)) <= rad) return i;
+      if (Math.hypot(wx - nodes[i].x, wy - (nodes[i].y - 3)) <= rad) return i;
     }
     return -1;
   }
 
-  mapCanvas.addEventListener('mousemove', (e) => {
-    const pt = canvasToBuf(e);
-    hoveredIdx = findHit(pt.x, pt.y);
-    mapCanvas.style.cursor = hoveredIdx >= 0 ? 'pointer' : 'default';
+  mapCanvas.addEventListener('pointerdown', (e) => {
+    isDraggingCam = true;
+    dragMoved = false;
+    dragStartClientX = e.clientX;
+    dragStartCamX = camX;
+    mapCanvas.classList.add('is-dragging');
+    mapCanvas.setPointerCapture(e.pointerId);
   });
 
-  mapCanvas.addEventListener('click', (e) => {
-    const pt = canvasToBuf(e);
-    const hit = findHit(pt.x, pt.y);
-    if (hit >= 0) walkToNode(hit);
+  mapCanvas.addEventListener('pointermove', (e) => {
+    if (isDraggingCam) {
+      const dxScreen = e.clientX - dragStartClientX;
+      if (Math.abs(dxScreen) > 6) dragMoved = true;
+      if (dragMoved) {
+        const scale = bufW / Math.max(1, mapCanvas.clientWidth);
+        const desiredCam = clampCam(dragStartCamX - dxScreen * scale);
+        const anchor = pathSamples[Math.round(pathPos)] || { x: START_X };
+        const baseCam = clampCam(anchor.x - bufW * (isMobile ? 0.35 : 0.32));
+        manualCamOffset = desiredCam - baseCam;
+        camX = desiredCam;
+      }
+      return;
+    }
+
+    const pt = screenToWorld(e.clientX, e.clientY);
+    hoveredIdx = findHitNode(pt.wx, pt.wy);
+    mapCanvas.style.cursor = hoveredIdx >= 0 ? 'pointer' : 'grab';
   });
 
-  let lastFootTs = 0;
+  function endPointerDrag(e) {
+    if (!isDraggingCam) return;
+    isDraggingCam = false;
+    mapCanvas.classList.remove('is-dragging');
+    if (!dragMoved && e && typeof e.clientX === 'number') {
+      const pt = screenToWorld(e.clientX, e.clientY);
+      const hit = findHitNode(pt.wx, pt.wy);
+      if (hit >= 0) requestWalkToNode(hit);
+    }
+  }
+
+  mapCanvas.addEventListener('pointerup', endPointerDrag);
+  mapCanvas.addEventListener('pointercancel', () => {
+    isDraggingCam = false;
+    mapCanvas.classList.remove('is-dragging');
+  });
+
+  let prevFrameTime = performance.now();
 
   function renderGame(time) {
-    // 1. Шаг персонажей вдоль тропы
+    const dt = Math.min(48, Math.max(4, time - prevFrameTime));
+    prevFrameTime = time;
+    const dtFactor = dt / 16.67;
+
     let isWalking = false;
     const diff = targetPos - pathPos;
-    if (Math.abs(diff) > 0.5) {
+    if (Math.abs(diff) > 0.35) {
       isWalking = true;
-      const prev = pathSamples[Math.floor(pathPos)];
-      const stepSpd = Math.min(1.6, Math.max(0.75, Math.abs(diff) * 0.05));
-      pathPos += Math.sign(diff) * stepSpd;
-      const cur = pathSamples[Math.max(0, Math.min(pathSamples.length - 1, Math.floor(pathPos)))];
-      if (cur.x - prev.x > 0.08) facingDir = 1;
-      else if (cur.x - prev.x < -0.08) facingDir = -1;
+      const totalSpan = Math.max(1, Math.abs(targetPos - walkStartPos));
+      const baseSpeed = totalSpan > 160 ? Math.min(2.2, totalSpan / 195) : 0.44;
+      const step = Math.min(Math.abs(diff), baseSpeed * dtFactor);
+      pathPos += Math.sign(diff) * step;
 
-      if (time - walkTimer > 150) {
-        walkTimer = time;
-        walkFrame = 1 - walkFrame;
+      facingDir = diff >= 0 ? 1 : -1;
+
+      if (time - walkAnimTs > 155) {
+        walkAnimTs = time;
+        walkStep4 = (walkStep4 + 1) % 4;
       }
 
-      if (time - lastFootTs > 180) {
+      const cur = pathSamples[Math.max(0, Math.min(pathSamples.length - 1, Math.floor(pathPos)))];
+
+      const prog = Math.abs(pathPos - walkStartPos) / totalSpan;
+      for (let i = 0; i < walkScript.length; i++) {
+        if (!walkScriptShown.has(i) && prog >= walkScript[i].triggerAt) {
+          walkScriptShown.add(i);
+          showBubble(walkScript[i].who, walkScript[i].text, 2300);
+        }
+      }
+
+      if (time - lastFootTs > 210) {
         lastFootTs = time;
-        footprints.push({ x: Math.round(cur.x - 5), y: Math.round(cur.y + 1), life: 1 });
-        footprints.push({ x: Math.round(cur.x + 6), y: Math.round(cur.y + 2), life: 1 });
-        if (footprints.length > 36) footprints.splice(0, 2);
+        footprints.push({ x: Math.round(cur.x - 7), y: Math.round(cur.y + 1), life: 1 });
+        footprints.push({ x: Math.round(cur.x + 7), y: Math.round(cur.y + 2), life: 1 });
+        snowPuffs.push({ x: cur.x - facingDir * 10, y: cur.y + 1, vx: -facingDir * 0.14, vy: -0.18, life: 1 });
+        if (footprints.length > 48) footprints.splice(0, 2);
       }
     } else if (pendingNodeIdx !== null) {
       pathPos = targetPos;
       currentNodeIdx = pendingNodeIdx;
       const arrived = pendingNodeIdx;
       pendingNodeIdx = null;
-      spawnHearts(nodes[arrived].x, nodes[arrived].y, 4);
+      walkScript = [];
+      facingDir = 1;
+      spawnHearts(nodes[arrived].x, nodes[arrived].y, 5);
+      updateCtaButton();
       openNode(arrived);
+    } else {
+      const anyModalOpen =
+        !monthModal.classList.contains('hidden') ||
+        !polaroidModal.classList.contains('hidden') ||
+        !finalModal.classList.contains('hidden') ||
+        !finalLockModal.classList.contains('hidden') ||
+        !letterModal.classList.contains('hidden');
+      if (!anyModalOpen && time - lastActionTs > 8500) {
+        lastActionTs = time;
+        const idles = CONFIG.idlePhrases || [];
+        if (idles.length) {
+          const line = idles[idlePhraseCursor % idles.length];
+          idlePhraseCursor++;
+          showBubble(line.who, line.text, 3400);
+        }
+      }
     }
 
     const sIdx = Math.max(0, Math.min(pathSamples.length - 1, Math.round(pathPos)));
-    const anchor = pathSamples[sIdx] || { x: bufW / 2, y: bufH / 2 };
+    const anchor = pathSamples[sIdx] || { x: START_X, y: roadBaseY };
 
-    // 2. Рисуем фон + пруд + каменную тропу на низкоразрешённый пиксельный буфер
-    PixelArt.drawBackdrop(bufCtx, bufW, bufH, horizonY, time);
-
-    const pond = props.find(p => p.type === 'pond');
-    if (pond) PixelArt.drawIcePond(bufCtx, pond.x, pond.y);
-
-    PixelArt.drawStoneTrail(bufCtx, pathSamples, visited.size);
-
-    // 3. Следы на снегу
-    for (let i = footprints.length - 1; i >= 0; i--) {
-      const fp = footprints[i];
-      fp.life -= 0.0025;
-      if (fp.life <= 0) { footprints.splice(i, 1); continue; }
-      bufCtx.fillStyle = fp.life > 0.5 ? '#8b95ab' : '#adb4c4';
-      bufCtx.fillRect(fp.x, fp.y, 2, 1);
+    if (!isDraggingCam) {
+      const leadRatio = isMobile ? 0.34 : 0.32;
+      const targetCam = clampCam(anchor.x - bufW * leadRatio + manualCamOffset);
+      camX += (targetCam - camX) * Math.min(1, 0.08 * dtFactor);
     }
 
-    // 4. Дым из трубы домика
+    PixelArt.drawParallaxBackdrop(bufCtx, bufW, bufH, horizonY, camX, WORLD_W, time);
+
+    if (bridgePos.x - camX > -60 && bridgePos.x - camX < bufW + 60) {
+      PixelArt.drawCreekAndBridge(bufCtx, bridgePos.x - camX, bridgePos.y, horizonY, bufH, time);
+    }
+
+    const pond = props.find(p => p.type === 'pond');
+    if (pond && pond.x - camX > -40 && pond.x - camX < bufW + 40) {
+      PixelArt.drawIcePond(bufCtx, pond.x - camX, pond.y);
+    }
+
+    PixelArt.drawRoad(bufCtx, pathSamples, camX, bufW, visited.size);
+
+    for (let i = footprints.length - 1; i >= 0; i--) {
+      const fp = footprints[i];
+      fp.life -= 0.0018 * dtFactor;
+      if (fp.life <= 0) { footprints.splice(i, 1); continue; }
+      const fx = Math.round(fp.x - camX);
+      if (fx < -4 || fx > bufW + 4) continue;
+      bufCtx.fillStyle = fp.life > 0.5 ? '#8590a8' : '#adb5c7';
+      bufCtx.fillRect(fx, fp.y, 2, 1);
+    }
+
     const cabin = props.find(p => p.type === 'cabin');
-    if (cabin && time - lastSmokeTs > 420) {
+    if (cabin && Math.abs(cabin.x - camX - bufW / 2) < bufW && time - lastSmokeTs > 420) {
       lastSmokeTs = time;
       smokePuffs.push({ x: cabin.x + 7, y: cabin.y - 25, life: 1 });
     }
 
-    // 5. Отрисовка объектов по Y для честной пиксельной глубины
     const nextIdx = getNextUnvisited();
     const queue = [];
     const animAlt = Math.floor(time / 480) % 2 === 0;
 
-    props.forEach(p => {
-      if (p.type === 'pond') return;
+    for (const p of props) {
+      if (p.type === 'pond') continue;
+      const sx = p.x - camX;
+      if (sx < -42 || sx > bufW + 42) continue;
       queue.push({
         y: p.y,
         draw: () => {
           if (p.type === 'cabin') {
-            PixelArt.drawDitherGlow(bufCtx, p.x - 4, p.y - 4, 15, 7, 'rgba(255,212,110,0.22)', 'rgba(255,220,125,0.2)');
-            PixelArt.drawStamp(bufCtx, animAlt ? 'cabin_1' : 'cabin_2', p.x, p.y);
+            PixelArt.drawDitherGlow(bufCtx, sx - 4, p.y - 4, 16, 8, 'rgba(255,212,110,0.22)', 'rgba(255,220,125,0.22)');
+            PixelArt.drawStamp(bufCtx, animAlt ? 'cabin_1' : 'cabin_2', sx, p.y);
           } else if (p.type === 'lamp') {
-            PixelArt.drawDitherGlow(bufCtx, p.x, p.y - 16, 13, 6, 'rgba(255,220,125,0.24)', 'rgba(255,240,165,0.3)');
-            PixelArt.drawDitherGlow(bufCtx, p.x, p.y + 1, 14, 7, 'rgba(255,215,120,0.24)', 'rgba(255,228,150,0.22)');
-            PixelArt.drawStamp(bufCtx, 'lamp', p.x, p.y);
+            PixelArt.drawDitherGlow(bufCtx, sx, p.y - 16, 14, 6, 'rgba(255,220,125,0.24)', 'rgba(255,240,165,0.3)');
+            PixelArt.drawDitherGlow(bufCtx, sx, p.y + 1, 15, 7, 'rgba(255,215,120,0.24)', 'rgba(255,228,150,0.22)');
+            PixelArt.drawStamp(bufCtx, 'lamp', sx, p.y);
           } else if (p.type === 'campfire') {
-            PixelArt.drawDitherGlow(bufCtx, p.x, p.y - 4, 12, 6, 'rgba(255,145,55,0.28)', 'rgba(255,210,110,0.26)');
-            PixelArt.drawStamp(bufCtx, animAlt ? 'campfire_1' : 'campfire_2', p.x, p.y);
+            PixelArt.drawDitherGlow(bufCtx, sx, p.y - 4, 13, 6, 'rgba(255,145,55,0.28)', 'rgba(255,210,110,0.26)');
+            PixelArt.drawStamp(bufCtx, animAlt ? 'campfire_1' : 'campfire_2', sx, p.y);
           } else if (p.type === 'pumpkin') {
-            PixelArt.drawDitherGlow(bufCtx, p.x, p.y - 4, 8, 4, 'rgba(255,175,65,0.25)', 'rgba(255,215,115,0.25)');
-            PixelArt.drawStamp(bufCtx, 'pumpkin', p.x, p.y);
+            PixelArt.drawDitherGlow(bufCtx, sx, p.y - 4, 9, 4, 'rgba(255,175,65,0.26)', 'rgba(255,215,115,0.26)');
+            PixelArt.drawStamp(bufCtx, 'pumpkin', sx, p.y);
           } else if (p.type === 'xmas') {
-            PixelArt.drawDitherGlow(bufCtx, p.x, p.y - 10, 14, 7, 'rgba(255,220,120,0.2)', 'rgba(255,240,160,0.2)');
-            PixelArt.drawStamp(bufCtx, animAlt ? 'xmas_1' : 'xmas_2', p.x, p.y);
+            PixelArt.drawDitherGlow(bufCtx, sx, p.y - 10, 15, 7, 'rgba(255,220,120,0.22)', 'rgba(255,240,160,0.22)');
+            PixelArt.drawStamp(bufCtx, animAlt ? 'xmas_1' : 'xmas_2', sx, p.y);
+          } else if (p.type === 'arch') {
+            PixelArt.drawDitherGlow(bufCtx, sx, p.y - 16, 18, 9, 'rgba(255,218,125,0.2)', 'rgba(255,240,165,0.2)');
+            PixelArt.drawStamp(bufCtx, animAlt ? 'arch_1' : 'arch_2', sx, p.y);
           } else if (p.type === 'cat') {
-            PixelArt.drawStamp(bufCtx, animAlt ? 'cat_1' : 'cat_2', p.x, p.y);
+            PixelArt.drawStamp(bufCtx, animAlt ? 'cat_1' : 'cat_2', sx, p.y);
           } else if (p.type === 'garland') {
-            PixelArt.drawStamp(bufCtx, animAlt ? 'garland_1' : 'garland_2', p.x, p.y);
+            PixelArt.drawStamp(bufCtx, animAlt ? 'garland_1' : 'garland_2', sx, p.y);
           } else {
-            PixelArt.drawStamp(bufCtx, p.type, p.x, p.y);
+            PixelArt.drawStamp(bufCtx, p.type, sx, p.y);
           }
         }
       });
-    });
+    }
 
     nodes.forEach((node, idx) => {
+      const sx = node.x - camX;
+      if (sx < -36 || sx > bufW + 36) return;
       queue.push({
         y: node.y,
         draw: () => {
           if (node.isFinal) {
-            PixelArt.drawFinalGift(bufCtx, node, visited.size >= 12, hoveredIdx === idx, time);
+            PixelArt.drawFinalGift(bufCtx, sx, node.y, visited.size >= 12, hoveredIdx === idx, time);
           } else {
             const b = mediaStore ? mediaStore.months[idx + 1] : null;
-            PixelArt.drawCheckpoint(bufCtx, node, {
+            PixelArt.drawCheckpoint(bufCtx, sx, node.y, node, {
               visited: visited.has(idx),
               hovered: hoveredIdx === idx,
               isNext: idx === nextIdx,
+              locked: STRICT_ORDER && !visited.has(idx) && idx !== nextIdx,
               photoCount: b && !b.isDemo ? b.items.length : 0,
               hasVoice: Boolean(b && b.voice && b.voice.url),
               isReal: Boolean(b && !b.isDemo && b.items.length > 0)
@@ -1721,42 +1850,49 @@
       });
     });
 
-    // Женя и Ульяна рядышком (16px спрайты, стоят тесно парой!)
-    const zx = anchor.x - 8;
-    const zy = anchor.y + 1;
-    const ux = anchor.x + 8;
-    const uy = anchor.y + 2;
+    const zScreenX = anchor.x - camX - 8;
+    const zScreenY = anchor.y + 1;
+    const uScreenX = anchor.x - camX + 8;
+    const uScreenY = anchor.y + 2;
 
     queue.push({
-      y: zy,
-      draw: () => PixelArt.drawCharacter(bufCtx, 'zhenya', zx, zy, facingDir, walkFrame, isWalking, time, -13, 0)
+      y: zScreenY,
+      draw: () => PixelArt.drawCharacter(bufCtx, 'zhenya', zScreenX, zScreenY, facingDir, walkStep4, isWalking, time, -13)
     });
     queue.push({
-      y: uy,
-      draw: () => PixelArt.drawCharacter(bufCtx, 'ulyana', ux, uy, facingDir, 1 - walkFrame, isWalking, time, 18, 0)
+      y: uScreenY,
+      draw: () => PixelArt.drawCharacter(bufCtx, 'ulyana', uScreenX, uScreenY, facingDir, (walkStep4 + 2) % 4, isWalking, time, 18)
     });
 
     queue.sort((a, b) => a.y - b.y);
     queue.forEach(q => q.draw());
 
-    // Дым из трубы поверх сцены
-    for (let i = smokePuffs.length - 1; i >= 0; i--) {
-      const s = smokePuffs[i];
-      s.y -= 0.14;
-      s.x += Math.sin(time * 0.002 + i) * 0.08;
-      s.life -= 0.01;
-      if (s.life <= 0) { smokePuffs.splice(i, 1); continue; }
-      bufCtx.fillStyle = s.life > 0.5 ? '#eef2fa' : 'rgba(230,235,245,0.45)';
-      bufCtx.fillRect(Math.round(s.x), Math.round(s.y), s.life > 0.4 ? 3 : 2, 2);
+    for (let i = snowPuffs.length - 1; i >= 0; i--) {
+      const sp = snowPuffs[i];
+      sp.x += sp.vx * dtFactor;
+      sp.y += sp.vy * dtFactor;
+      sp.life -= 0.035 * dtFactor;
+      if (sp.life <= 0) { snowPuffs.splice(i, 1); continue; }
+      bufCtx.fillStyle = sp.life > 0.5 ? '#ffffff' : 'rgba(235,240,250,0.55)';
+      bufCtx.fillRect(Math.round(sp.x - camX), Math.round(sp.y), 2, 2);
     }
 
-    // Пиксельные сердечки над героями при прибытии
+    for (let i = smokePuffs.length - 1; i >= 0; i--) {
+      const s = smokePuffs[i];
+      s.y -= 0.14 * dtFactor;
+      s.x += Math.sin(time * 0.002 + i) * 0.08 * dtFactor;
+      s.life -= 0.009 * dtFactor;
+      if (s.life <= 0) { smokePuffs.splice(i, 1); continue; }
+      bufCtx.fillStyle = s.life > 0.5 ? '#eef2fa' : 'rgba(230,235,245,0.45)';
+      bufCtx.fillRect(Math.round(s.x - camX), Math.round(s.y), s.life > 0.4 ? 3 : 2, 2);
+    }
+
     for (let i = hearts.length - 1; i >= 0; i--) {
       const h = hearts[i];
-      h.y += h.vy;
-      h.life -= 0.018;
+      h.y += h.vy * dtFactor;
+      h.life -= 0.017 * dtFactor;
       if (h.life <= 0) { hearts.splice(i, 1); continue; }
-      const hx = Math.round(h.x), hy = Math.round(h.y);
+      const hx = Math.round(h.x - camX), hy = Math.round(h.y);
       bufCtx.fillStyle = '#ff5470';
       bufCtx.fillRect(hx - 1, hy, 1, 1);
       bufCtx.fillRect(hx + 1, hy, 1, 1);
@@ -1765,21 +1901,50 @@
       bufCtx.fillRect(hx, hy + 3, 1, 1);
     }
 
-    // Снег
-    for (const f of flakes) {
-      f.y += f.speed;
-      f.x += Math.sin(time * 0.001 + f.drift) * 0.1;
-      if (f.y > bufH + 2) { f.y = -2; f.x = Math.random() * bufW; }
-      bufCtx.fillStyle = f.big ? '#ffffff' : 'rgba(255,255,255,0.72)';
-      bufCtx.fillRect(Math.round(f.x), Math.round(f.y), f.big ? 2 : 1, f.big ? 2 : 1);
+    const camCenterX = camX + bufW / 2;
+    const seasonIdx = Math.max(0, Math.min(12, Math.floor((camCenterX - FIRST_STATION_X + 110) / STATION_GAP)));
+    for (let i = 0; i < particles.length; i++) {
+      const p = particles[i];
+      if (seasonIdx >= 5 && seasonIdx <= 7 && i % 3 === 0) {
+        p.x += Math.sin(time * 0.0018 + p.drift) * 0.22 * dtFactor;
+        p.y += Math.cos(time * 0.0015 + p.drift) * 0.16 * dtFactor;
+        if (p.y < horizonY) p.y = horizonY + 12 + Math.random() * (bufH - horizonY - 24);
+        if (p.y > bufH - 8) p.y = bufH - 12;
+        if (p.x < 0) p.x = bufW;
+        if (p.x > bufW) p.x = 0;
+        const glow = Math.sin(time * 0.006 + p.drift) > 0;
+        bufCtx.fillStyle = glow ? '#ffe878' : 'rgba(255, 224, 110, 0.45)';
+        bufCtx.fillRect(Math.round(p.x), Math.round(p.y), 2, 2);
+      } else {
+        p.y += p.speed * dtFactor;
+        p.x += (Math.sin(time * 0.0012 + p.drift) * 0.14 - (isWalking ? facingDir * 0.08 : 0)) * dtFactor;
+        if (p.y > bufH + 2) { p.y = -2; p.x = Math.random() * bufW; }
+        if (p.x < -2) p.x = bufW + 1;
+        if (p.x > bufW + 2) p.x = -1;
+
+        if ((seasonIdx === 4) && i % 4 === 0) {
+          bufCtx.fillStyle = '#ffc7dc';
+        } else if ((seasonIdx === 8 || seasonIdx === 9) && i % 4 === 0) {
+          bufCtx.fillStyle = i % 8 === 0 ? '#f08b36' : '#f7c548';
+        } else {
+          bufCtx.fillStyle = p.big ? '#ffffff' : 'rgba(255, 255, 255, 0.72)';
+        }
+        bufCtx.fillRect(Math.round(p.x), Math.round(p.y), p.big ? 2 : 1, p.big ? 2 : 1);
+      }
     }
 
-    // Речевое облачко над парой
-    if (bubbleText && !isWalking && (bubbleUntil === 0 || time < bubbleUntil)) {
-      PixelArt.drawSpeechBubble(bufCtx, bubbleText, anchor.x, anchor.y - 37, isMobile ? 182 : 216);
+    if (activeBubble && activeBubble.text && (activeBubble.until === 0 || time < activeBubble.until)) {
+      const speakerX = activeBubble.who === 'ulyana' ? uScreenX : zScreenX;
+      PixelArt.drawSpeechBubble(
+        bufCtx,
+        activeBubble.text,
+        speakerX,
+        anchor.y - 36,
+        isMobile ? 186 : 226,
+        activeBubble.who
+      );
     }
 
-    // Nearest-neighbor перенос пиксельного буфера на полный экран!
     mapCtx.imageSmoothingEnabled = false;
     mapCtx.clearRect(0, 0, mapCanvas.width, mapCanvas.height);
     mapCtx.drawImage(bufCanvas, 0, 0, bufW, bufH, 0, 0, mapCanvas.width, mapCanvas.height);
@@ -1787,10 +1952,10 @@
     requestAnimationFrame(renderGame);
   }
 
-  resizeMap();
+  buildWorld();
   renderHudGrid();
   window.addEventListener('resize', () => {
-    resizeMap();
+    buildWorld();
     HeartFinale.handleResize();
   });
 
