@@ -11,22 +11,7 @@ window.PixelArt = (() => {
     c.height = h;
     const cx = c.getContext('2d');
     cx.imageSmoothingEnabled = false;
-    function drawPetName(ctx, name, cx, topY, color = '#ffe0a3') {
-    const x = Math.round(cx);
-    const y = Math.round(topY);
-    ctx.font = '8px "Press Start 2P", monospace';
-    ctx.textAlign = 'center';
-    ctx.textBaseline = 'bottom';
-    ctx.fillStyle = '#18141c';
-    ctx.fillText(name, x - 1, y);
-    ctx.fillText(name, x + 1, y);
-    ctx.fillText(name, x, y - 1);
-    ctx.fillText(name, x, y + 1);
-    ctx.fillStyle = color;
-    ctx.fillText(name, x, y);
-  }
-
-  return { c, cx };
+    return { c, cx };
   }
 
   function compileSprite(name, def) {
@@ -687,6 +672,21 @@ window.PixelArt = (() => {
     lines.forEach((line, i) => {
       ctx.fillText(line, Math.round(x + bw / 2), y + 5 + i * lineH + 5);
     });
+  }
+
+  function drawPetName(ctx, name, cx, topY, color = '#ffe0a3') {
+    const x = Math.round(cx);
+    const y = Math.round(topY);
+    ctx.font = '8px "Press Start 2P", monospace';
+    ctx.textAlign = 'center';
+    ctx.textBaseline = 'bottom';
+    ctx.fillStyle = '#18141c';
+    ctx.fillText(name, x - 1, y);
+    ctx.fillText(name, x + 1, y);
+    ctx.fillText(name, x, y - 1);
+    ctx.fillText(name, x, y + 1);
+    ctx.fillStyle = color;
+    ctx.fillText(name, x, y);
   }
 
   return {

@@ -757,9 +757,8 @@
   function updateCtaButton() {
     const walking = pendingNodeIdx !== null;
     if (walking) {
-      const targetName = pendingNodeIdx === 12 ? 'ФИНАЛУ' : MONTHS[pendingNodeIdx].name.toUpperCase();
       ctaIcon.textContent = '••';
-      ctaText.textContent = `ИДЁМ К ${targetName}...`;
+      ctaText.textContent = pendingNodeIdx === 12 ? 'ИДЁМ К ФИНАЛУ...' : `ИДЁМ В ${MONTHS[pendingNodeIdx].name.toUpperCase()}...`;
       ctaBtn.classList.add('is-walking');
       ctaBtn.classList.remove('is-final');
       return;
