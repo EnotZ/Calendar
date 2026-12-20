@@ -1,4 +1,4 @@
-// Автоподгрузка фото/видео/аудио из GitHub Pages, media.json или локальной папки + демо-карточки
+// Автоподгрузка фото/видео/аудио из GitHub Pages, media.json или локальной папки + пиксельные демо-открытки
 window.MediaLoader = (() => {
   const PHOTO_EXT = new Set(['jpg', 'jpeg', 'png', 'webp', 'gif', 'avif']);
   const VIDEO_EXT = new Set(['mp4', 'webm', 'mov', 'm4v']);
@@ -70,7 +70,6 @@ window.MediaLoader = (() => {
     let seq = 0;
     let rawCaption = base;
 
-    // 1) Полная дата / камера: 2026-01-14_..., IMG_20260114_183022, PXL_20260114_...
     let m = base.match(/(?:^|\D)(20\d{2})[\-_.]?(0?[1-9]|1[0-2])[\-_.]?(0?[1-9]|[12]\d|3[01])(?:\D|$)(.*)/);
     if (m) {
       const candidateDay = parseInt(m[3], 10);
@@ -81,7 +80,6 @@ window.MediaLoader = (() => {
       }
     }
 
-    // 2) Формат ДД.ММ.ГГГГ_текст или ДД.ММ_текст
     if (day === null) {
       m = base.match(/^(\d{1,2})\.(0?[1-9]|1[0-2])(?:\.20\d{2})?(?:[\s\-_]+(.*))?$/);
       if (m) {
@@ -93,7 +91,6 @@ window.MediaLoader = (() => {
       }
     }
 
-    // 3) Формат ДД_порядок_текст или ДД-порядок_текст (например 14_1_Каток.jpg или 14_2.jpg)
     if (day === null) {
       m = base.match(/^(\d{1,2})[\-_](\d{1,2})(?:[\s\-_]+(.*))?$/);
       if (m) {
@@ -107,7 +104,6 @@ window.MediaLoader = (() => {
       }
     }
 
-    // 4) Формат ДД_текст или ДД.jpg
     if (day === null) {
       m = base.match(/^(\d{1,2})(?:[\s\-_]+(.*))?$/);
       if (m) {
@@ -157,7 +153,7 @@ window.MediaLoader = (() => {
     }
     return {
       source: 'demo',
-      sourceLabel: 'Демо-режим',
+      sourceLabel: 'демо-режим',
       months,
       bgAudio: null,
       totalPhotos: 0,
@@ -166,74 +162,82 @@ window.MediaLoader = (() => {
     };
   }
 
-  function makeDemoSvg(month1, variant) {
-    const palettes = {
-      winter: ['#102544', '#264f85', '#dceeff', '#ffd479'],
-      spring: ['#2b335c', '#7c537e', '#f8d5df', '#ffe6a8'],
-      summer: ['#14455e', '#2f8a8c', '#ffe3a8', '#ff9b7a'],
-      autumn: ['#382230', '#91463a', '#f5b873', '#ffe6bd']
-    };
+  // Пиксельные сезонные демо-открытки (shape-rendering="crispEdges")
+  function makePixelDemoSvg(month1, variant) {
     const season = (month1 === 12 || month1 <= 2) ? 'winter'
       : (month1 <= 5) ? 'spring'
       : (month1 <= 8) ? 'summer' : 'autumn';
-    const [c1, c2, c3, c4] = palettes[season];
-    const title = `${MONTH_NAMES_NOM[month1 - 1]} • #${variant}`;
 
-    let deco = '';
+    let body = '';
     if (season === 'winter') {
-      deco = `
-        <circle cx="95" cy="95" r="28" fill="${c4}" opacity="0.88"/>
-        <circle cx="95" cy="95" r="54" fill="${c4}" opacity="0.16"/>
-        <path d="M0 320 Q100 250 200 295 T400 275 L400 500 L0 500 Z" fill="#b8d4f2"/>
-        <path d="M0 370 Q130 315 260 365 T400 340 L400 500 L0 500 Z" fill="#e6f2ff"/>
-        <polygon points="85,335 120,245 155,335" fill="#1d544c"/>
-        <polygon points="95,295 120,235 145,295" fill="#2a7266"/>
-        <polygon points="265,365 295,280 325,365" fill="#184640"/>
-        <circle cx="62" cy="180" r="3" fill="#fff" opacity="0.85"/>
-        <circle cx="215" cy="130" r="2.5" fill="#fff" opacity="0.75"/>
-        <circle cx="310" cy="180" r="3.5" fill="#fff" opacity="0.85"/>
-        <circle cx="170" cy="215" r="2" fill="#fff" opacity="0.8"/>
+      body = `
+        <rect x="0" y="0" width="32" height="14" fill="#232c47"/>
+        <rect x="0" y="14" width="32" height="6" fill="#3b486b"/>
+        <rect x="23" y="4" width="4" height="4" fill="#fff0b0"/>
+        <rect x="24" y="4" width="3" height="3" fill="#232c47"/>
+        <rect x="5" y="4" width="1" height="1" fill="#fff"/>
+        <rect x="12" y="7" width="1" height="1" fill="#d9e4ff"/>
+        <rect x="18" y="3" width="1" height="1" fill="#fff"/>
+        <rect x="0" y="20" width="32" height="12" fill="#d4dae8"/>
+        <rect x="0" y="19" width="32" height="1" fill="#f0f4fc"/>
+        <rect x="6" y="12" width="4" height="8" fill="#1e4f3f"/>
+        <rect x="5" y="16" width="6" height="4" fill="#15382d"/>
+        <rect x="7" y="11" width="2" height="2" fill="#eef4fc"/>
+        <rect x="22" y="14" width="6" height="6" fill="#7c4c39"/>
+        <rect x="21" y="12" width="8" height="2" fill="#eef4fc"/>
+        <rect x="24" y="16" width="2" height="2" fill="#ffd95a"/>
+        <rect x="14" y="18" width="2" height="2" fill="#292c36"/>
+        <rect x="17" y="18" width="2" height="2" fill="#838b99"/>
+        <rect x="10" y="10" width="1" height="1" fill="#fff"/>
+        <rect x="20" y="8" width="1" height="1" fill="#fff"/>
+        <rect x="3" y="13" width="1" height="1" fill="#fff"/>
       `;
     } else if (season === 'spring') {
-      deco = `
-        <circle cx="290" cy="115" r="46" fill="${c4}" opacity="0.85"/>
-        <path d="M0 340 Q150 280 400 330 L400 500 L0 500 Z" fill="#4f3c63"/>
-        <path d="M0 390 Q200 340 400 390 L400 500 L0 500 Z" fill="#2e2a4a"/>
-        <circle cx="110" cy="180" r="14" fill="#ffc4d6" opacity="0.82"/>
-        <circle cx="132" cy="195" r="10" fill="#ffe1ea" opacity="0.9"/>
-        <circle cx="240" cy="225" r="8" fill="#ffc4d6" opacity="0.75"/>
-        <circle cx="185" cy="145" r="6" fill="#ffd9e6" opacity="0.8"/>
+      body = `
+        <rect x="0" y="0" width="32" height="12" fill="#6a78b0"/>
+        <rect x="0" y="12" width="32" height="7" fill="#c79bb8"/>
+        <rect x="21" y="6" width="5" height="5" fill="#ffe69c"/>
+        <rect x="0" y="19" width="32" height="13" fill="#6fa66a"/>
+        <rect x="0" y="19" width="32" height="2" fill="#8cc27e"/>
+        <rect x="6" y="14" width="2" height="8" fill="#5e3e2c"/>
+        <rect x="3" y="9" width="8" height="6" fill="#f5b3cb"/>
+        <rect x="4" y="10" width="6" height="3" fill="#ffd9e6"/>
+        <rect x="20" y="23" width="2" height="2" fill="#ffd966"/>
+        <rect x="12" y="25" width="2" height="2" fill="#ff96b5"/>
+        <rect x="25" y="21" width="2" height="2" fill="#fff"/>
       `;
     } else if (season === 'summer') {
-      deco = `
-        <circle cx="200" cy="225" r="66" fill="${c3}" opacity="0.92"/>
-        <circle cx="200" cy="225" r="98" fill="${c4}" opacity="0.24"/>
-        <rect x="0" y="290" width="400" height="210" fill="#175269"/>
-        <path d="M120 315 H280 M145 345 H255 M165 375 H235" stroke="${c3}" stroke-width="5" stroke-linecap="round" opacity="0.6"/>
-        <path d="M0 365 Q100 345 200 365 T400 365 L400 500 L0 500 Z" fill="#0d3142"/>
+      body = `
+        <rect x="0" y="0" width="32" height="10" fill="#4f98bd"/>
+        <rect x="0" y="10" width="32" height="9" fill="#f0a875"/>
+        <rect x="12" y="13" width="8" height="6" fill="#ffe694"/>
+        <rect x="0" y="19" width="32" height="13" fill="#2c6f8a"/>
+        <rect x="12" y="20" width="8" height="1" fill="#ffe694"/>
+        <rect x="10" y="22" width="12" height="1" fill="#ffc97a"/>
+        <rect x="13" y="25" width="6" height="1" fill="#ffd885"/>
+        <rect x="0" y="28" width="32" height="4" fill="#d9c293"/>
       `;
     } else {
-      deco = `
-        <circle cx="110" cy="140" r="42" fill="${c4}" opacity="0.86"/>
-        <path d="M0 340 Q120 270 250 325 T400 295 L400 500 L0 500 Z" fill="#5e2d2d"/>
-        <path d="M0 385 Q180 350 400 390 L400 500 L0 500 Z" fill="#2c1721"/>
-        <ellipse cx="285" cy="180" rx="12" ry="7" transform="rotate(-30 285 180)" fill="#f0924d"/>
-        <ellipse cx="210" cy="235" rx="10" ry="6" transform="rotate(24 210 235)" fill="#e86f51"/>
-        <ellipse cx="140" cy="275" rx="9" ry="5" transform="rotate(-14 140 275)" fill="#f6c478"/>
+      body = `
+        <rect x="0" y="0" width="32" height="12" fill="#5a435c"/>
+        <rect x="0" y="12" width="32" height="8" fill="#b86b49"/>
+        <rect x="5" y="7" width="4" height="4" fill="#ffe6a3"/>
+        <rect x="0" y="20" width="32" height="12" fill="#8c5439"/>
+        <rect x="0" y="19" width="32" height="2" fill="#c97b3e"/>
+        <rect x="22" y="13" width="2" height="8" fill="#4f3224"/>
+        <rect x="19" y="8" width="8" height="6" fill="#e67e35"/>
+        <rect x="20" y="9" width="5" height="3" fill="#f7c454"/>
+        <rect x="6" y="23" width="2" height="2" fill="#f5c051"/>
+        <rect x="13" y="25" width="2" height="2" fill="#d9444c"/>
+        <rect x="18" y="24" width="2" height="2" fill="#f08a38"/>
       `;
     }
 
-    const svg = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 400 500">
-      <defs>
-        <linearGradient id="bg" x1="0" y1="0" x2="0" y2="1">
-          <stop offset="0%" stop-color="${c1}"/>
-          <stop offset="100%" stop-color="${c2}"/>
-        </linearGradient>
-      </defs>
-      <rect width="400" height="500" fill="url(#bg)"/>
-      ${deco}
-      <text x="200" y="458" text-anchor="middle" fill="#fff" opacity="0.82" font-family="Nunito, Arial, sans-serif" font-size="22" font-weight="700">${title}</text>
-    </svg>`;
+    if (variant % 2 === 0) {
+      body += `<rect x="3" y="26" width="3" height="2" fill="#ff5c77"/><rect x="4" y="28" width="1" height="1" fill="#ff5c77"/>`;
+    }
+
+    const svg = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 32 32" shape-rendering="crispEdges">${body}</svg>`;
     return 'data:image/svg+xml;charset=UTF-8,' + encodeURIComponent(svg);
   }
 
@@ -241,11 +245,11 @@ window.MediaLoader = (() => {
     1: [
       { day: 3, caption: 'Первый январский вечер и тёплый чай' },
       { day: 14, caption: 'Вечерняя прогулка по заснеженным улицам' },
-      { day: 14, caption: 'И ещё один смешной кадр с того же дня' },
+      { day: 14, caption: 'Ещё один смешной кадр с того же дня' },
       { day: 25, caption: 'Поймали красивый морозный закат' }
     ],
     2: [
-      { day: 14, caption: 'Наш тёплый февраль' },
+      { day: 14, caption: 'Наш тёплый февраль!' },
       { day: 21, caption: 'Греемся кофе после прогулки' }
     ],
     3: [
@@ -287,7 +291,7 @@ window.MediaLoader = (() => {
     12: [
       { day: 6, caption: 'По городу уже горят гирлянды' },
       { day: 20, caption: 'Собираем наш год в одно воспоминание' },
-      { day: 20, caption: 'Дальше только круче' }
+      { day: 20, caption: 'Дальше только круче!' }
     ]
   };
 
@@ -304,7 +308,7 @@ window.MediaLoader = (() => {
           day: Math.min(tpl.day, daysInMonth(year, m)),
           seq: i,
           type: 'photo',
-          url: makeDemoSvg(m, i + 1),
+          url: makePixelDemoSvg(m, i + 1),
           filename: `demo_${String(m).padStart(2, '0')}_${tpl.day}.svg`,
           caption: tpl.caption,
           isDemo: true
@@ -455,9 +459,7 @@ window.MediaLoader = (() => {
 
     if (store.totalPhotos === 0 && store.totalVoices === 0 && !store.bgAudio) {
       store.source = 'demo';
-      store.sourceLabel = config.showDemoWhenEmpty
-        ? 'Демо-режим (закинь фото в photos/01..12)'
-        : 'Пока пусто (закинь фото в photos/01..12)';
+      store.sourceLabel = config.showDemoWhenEmpty ? 'демо-режим' : 'пусто';
     }
 
     return store;
@@ -499,7 +501,7 @@ window.MediaLoader = (() => {
 
     const store = assembleStore(rawFiles, 'manifest', 'media.json', config);
     if (store.totalPhotos > 0 || store.totalVoices > 0 || store.bgAudio) {
-      store.sourceLabel = `media.json: ${store.totalPhotos} фото • ${store.totalVoices} голос.${store.bgAudio ? ' • ♫' : ''}`;
+      store.sourceLabel = `${store.totalPhotos} фото • ${store.totalVoices} голос${store.bgAudio ? ' • ♫' : ''}`;
     }
     return store;
   }
@@ -554,14 +556,14 @@ window.MediaLoader = (() => {
           }));
           const store = assembleStore(rawFiles, 'github', 'GitHub', config);
           if (store.totalPhotos > 0 || store.totalVoices > 0 || store.bgAudio) {
-            store.sourceLabel = `GitHub: ${store.totalPhotos} фото • ${store.totalVoices} голос.${store.bgAudio ? ' • ♫' : ''}`;
+            store.sourceLabel = `GitHub: ${store.totalPhotos} фото • ${store.totalVoices} голос${store.bgAudio ? ' • ♫' : ''}`;
           }
           return store;
         }
       }
     }
 
-    return assembleStore([], 'demo', 'Демо-режим', config);
+    return assembleStore([], 'demo', 'демо-режим', config);
   }
 
   async function loadFromLocalFiles(fileList, config) {
@@ -596,9 +598,9 @@ window.MediaLoader = (() => {
       }
     }
 
-    const store = assembleStore(rawFiles, 'local', 'Локальная папка', config);
+    const store = assembleStore(rawFiles, 'local', 'локально', config);
     if (store.totalPhotos > 0 || store.totalVoices > 0 || store.bgAudio) {
-      store.sourceLabel = `Локально: ${store.totalPhotos} фото • ${store.totalVoices} голос.${store.bgAudio ? ' • ♫' : ''}`;
+      store.sourceLabel = `локально: ${store.totalPhotos} фото • ${store.totalVoices} голос${store.bgAudio ? ' • ♫' : ''}`;
     }
     return store;
   }
@@ -620,12 +622,9 @@ window.MediaLoader = (() => {
     setTimeout(() => URL.revokeObjectURL(url), 1000);
   }
 
-  // Подбор карточек для финального сердца равномерно по всем месяцам
   function pickHeartItems(store, maxCount) {
     if (!store) return [];
     const target = Math.max(8, maxCount || 32);
-
-    // Сначала берём реальные кадры, если они есть; иначе демо-открытки
     const hasReal = store.totalPhotos > 0;
     const buckets = [];
     for (let m = 1; m <= 12; m++) {
@@ -634,23 +633,21 @@ window.MediaLoader = (() => {
     }
     if (!buckets.length) return [];
 
-    // Round-robin: по одному кадру из каждого месяца, чтобы в сердце был весь год
     const picked = [];
     let round = 0;
     while (picked.length < target) {
-      let addedThisRound = false;
+      let added = false;
       for (const b of buckets) {
         if (round < b.length) {
           picked.push(b[round]);
-          addedThisRound = true;
+          added = true;
           if (picked.length >= target) break;
         }
       }
-      if (!addedThisRound) break;
+      if (!added) break;
       round++;
     }
 
-    // Если уникальных кадров меньше, чем точек в сердце, красиво повторяем их по кругу
     const basePool = picked.slice();
     let idx = 0;
     while (picked.length < target && basePool.length > 0) {

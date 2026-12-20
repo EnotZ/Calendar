@@ -1,754 +1,438 @@
-// Реалистичная отрисовка зимнего мира и персонажей (Женя и Ульяна)
-window.WinterArt = (() => {
-  function drawRoundedRect(ctx, x, y, w, h, r) {
-    const rr = Math.min(r, w / 2, h / 2);
-    ctx.beginPath();
-    ctx.moveTo(x + rr, y);
-    ctx.arcTo(x + w, y, x + w, y + h, rr);
-    ctx.arcTo(x + w, y + h, x, y + h, rr);
-    ctx.arcTo(x, y + h, x, y, rr);
-    ctx.arcTo(x, y, x + w, y, rr);
-    ctx.closePath();
+// Настоящий 16-битный пиксель-арт движок: матрицы спрайтов, кэширование и попиксельный зимний мир
+window.PixelArt = (() => {
+  const RAW_SPRITES = {"zhenya_idle":{"palette":{"O":"#18141c","H":"#8c6142","h":"#5e3d26","l":"#b88c62","S":"#f7d1bd","s":"#e1aa90","B":"#f28c9c","E":"#18141c","w":"#536e5d","e":"#ffffff","M":"#bc6668","J":"#2a2d38","j":"#191b23","k":"#484e60","Z":"#96a0b5","P":"#212636","p":"#151824","T":"#1b1a22","t":"#6d7285"},"rows":["....OOOOOOOO....","..OOllHHHHllOO..",".OHlHHHHHHHHlhO.",".OHHHllHHllHHHO.",".OHhHHHHHHHHhHO.",".OHhHlhHHhlHhHO.",".OHhHShhShhHhHO.","..OSSSSSSSSSSO..","..OSSeESSSeESO..","..OSSwESSSwESO..","..OSBSSSSSSBSO..","...OSsSMMSsSO...","...OOOOOOOOOO...","..OjkJJZZJJkjO..",".OjjJJJZZJJJjjO.",".OkJJJJZZJJJJkO.",".OJjJJJZZJJJjJO.",".OSjjJJZZJJjjSO.",".OsOOjjZZjjOOsO.","...OPPP..PPPO...","...OPPP..PPPO...","..OTttO..OttTO..","..OOOOO..OOOOO.."]},"zhenya_blink":{"palette":{"O":"#18141c","H":"#8c6142","h":"#5e3d26","l":"#b88c62","S":"#f7d1bd","s":"#e1aa90","B":"#f28c9c","E":"#18141c","w":"#536e5d","e":"#ffffff","M":"#bc6668","J":"#2a2d38","j":"#191b23","k":"#484e60","Z":"#9aa4b8","P":"#212636","p":"#151824","T":"#1b1a22","t":"#6d7285"},"rows":["....OOOOOOOO....","..OOllHHHHllOO..",".OHlHHHHHHHHlhO.",".OHHHllHHllHHHO.",".OHhHHHHHHHHhHO.",".OHhHlhHHhlHhHO.",".OHhHShhShhHhHO.","..OSSSSSSSSSSO..","..OSSSSSSSSSSO..","..OSSEESSSEESO..","..OSBSSSSSSBSO..","...OSsSMMSsSO...","...OOOOOOOOOO...","..OjkJJZZJJkjO..",".OjjJJJZZJJJjjO.",".OkJJJJZZJJJJkO.",".OJjJJJZZJJJjJO.",".OSjjJJZZJJjjSO.",".OsOOjjZZjjOOsO.","...OPPP..PPPO...","...OPPP..PPPO...","..OTttO..OttTO..","..OOOOO..OOOOO.."]},"zhenya_walkA":{"palette":{"O":"#18141c","H":"#8c6142","h":"#5e3d26","l":"#b88c62","S":"#f7d1bd","s":"#e1aa90","B":"#f28c9c","E":"#18141c","w":"#536e5d","e":"#ffffff","M":"#bc6668","J":"#2a2d38","j":"#191b23","k":"#484e60","Z":"#9aa4b8","P":"#212636","p":"#151824","T":"#1b1a22","t":"#6d7285"},"rows":["....OOOOOOOO....","..OOllHHHHllOO..",".OHlHHHHHHHHlhO.",".OHHHllHHllHHHO.",".OHhHHHHHHHHhHO.",".OHhHlhHHhlHhHO.",".OHhHShhShhHhHO.","..OSSSSSSSSSSO..","..OSSeESSSeESO..","..OSSwESSSwESO..","..OSBSSSSSSBSO..","...OSsSMMSsSO...","...OOOOOOOOOO...","..OjkJJZZJJkjO..",".OjjJJJZZJJJjjO.",".OkJJJJZZJJJJkO.",".OSjJJJZZJJJjJO.",".OsjjJJZZJJjjkO.","..OOjjJZZJJjOsO.","..OPPPO..OPPPO..","..OppO....OPPPO.",".OTttO....OTttO.",".OOOOO....OOOOO."]},"zhenya_walkB":{"palette":{"O":"#18141c","H":"#8c6142","h":"#5e3d26","l":"#b88c62","S":"#f7d1bd","s":"#e1aa90","B":"#f28c9c","E":"#18141c","w":"#536e5d","e":"#ffffff","M":"#bc6668","J":"#2a2d38","j":"#191b23","k":"#484e60","Z":"#9aa4b8","P":"#212636","p":"#151824","T":"#1b1a22","t":"#6d7285"},"rows":["....OOOOOOOO....","..OOllHHHHllOO..",".OHlHHHHHHHHlhO.",".OHHHllHHllHHHO.",".OHhHHHHHHHHhHO.",".OHhHlhHHhlHhHO.",".OHhHShhShhHhHO.","..OSSSSSSSSSSO..","..OSSeESSSeESO..","..OSSwESSSwESO..","..OSBSSSSSSBSO..","...OSsSMMSsSO...","...OOOOOOOOOO...","..OjkJJZZJJkjO..",".OjjJJJZZJJJjjO.",".OkJJJJZZJJJJkO.",".OJjJJJZZJJJjSO.",".OkjjJJZZJJjjsO.",".OsOjjJZZJJjOO..","..OPPPO..OPPPO..",".OPPPO....OppO..",".OTttO....OTttO.",".OOOOO....OOOOO."]},"ulyana_idle":{"palette":{"O":"#18141c","H":"#9c7150","h":"#69462f","l":"#c29972","S":"#f7d1bd","s":"#e1aa90","B":"#f28c9c","E":"#18141c","w":"#5c3b24","e":"#ffffff","M":"#bc6668","J":"#2a2d38","j":"#191b23","k":"#484e60","Z":"#9aa4b8","P":"#212636","p":"#151824","T":"#1b1a22","t":"#6d7285","G":"#838b99","W":"#eef2f7","d":"#4c5361"},"rows":["................","....OOOOOOOO....","..OOllHHHHllOO..",".OHlHHHhhHHHlhO.",".OHhHlhSShlHhHO.",".OHhHhSSSShHhHO.",".OHhHSSSSSSHhHO.",".OHhSeESSSeEShO.",".OHhSwESSSwEShO.",".OHhSBSSSSSBShO.",".OhHOSSMMSSSOhO.",".OhOGWWGGWWGOhO.",".OOWdGGWWGGdWOO.",".OjOGdWWWWdGOjO.",".OkJOWdJJdWOJkO.",".OJjOGWJJdGOJjO.",".OSjOWdZZGWjJSO.",".OsjOGdJJdGjjsO.","..OOjjjZZjjjOO..","...OPPP..PPPO...","...OPPP..PPPO...","..OTttO..OttTO..","..OOOOO..OOOOO.."]},"ulyana_blink":{"palette":{"O":"#18141c","H":"#9c7150","h":"#69462f","l":"#c29972","S":"#f7d1bd","s":"#e1aa90","B":"#f28c9c","E":"#18141c","w":"#5c3b24","e":"#ffffff","M":"#bc6668","J":"#2a2d38","j":"#191b23","k":"#484e60","Z":"#9aa4b8","P":"#212636","p":"#151824","T":"#1b1a22","t":"#6d7285","G":"#838b99","W":"#eef2f7","d":"#4c5361"},"rows":["................","....OOOOOOOO....","..OOllHHHHllOO..",".OHlHHHhhHHHlhO.",".OHhHlhSShlHhHO.",".OHhHhSSSShHhHO.",".OHhHSSSSSSHhHO.",".OHhHSSSSSSHhHO.",".OHhSEESSSEEShO.",".OHhSBSSSSSBShO.",".OhHOSSMMSSSOhO.",".OhOGWWGGWWGOhO.",".OOWdGGWWGGdWOO.",".OjOGdWWWWdGOjO.",".OkJOWdJJdWOJkO.",".OJjOGWJJdGOJjO.",".OSjOWdZZGWjJSO.",".OsjOGdJJdGjjsO.","..OOjjjZZjjjOO..","...OPPP..PPPO...","...OPPP..PPPO...","..OTttO..OttTO..","..OOOOO..OOOOO.."]},"ulyana_walkA":{"palette":{"O":"#18141c","H":"#9c7150","h":"#69462f","l":"#c29972","S":"#f7d1bd","s":"#e1aa90","B":"#f28c9c","E":"#18141c","w":"#5c3b24","e":"#ffffff","M":"#bc6668","J":"#2a2d38","j":"#191b23","k":"#484e60","Z":"#9aa4b8","P":"#212636","p":"#151824","T":"#1b1a22","t":"#6d7285","G":"#838b99","W":"#eef2f7","d":"#4c5361"},"rows":["................","....OOOOOOOO....","..OOllHHHHllOO..",".OHlHHHhhHHHlhO.",".OHhHlhSShlHhHO.",".OHhHhSSSShHhHO.",".OHhHSSSSSSHhHO.",".OHhSeESSSeEShO.",".OHhSwESSSwEShO.",".OHhSBSSSSSBShO.",".OhHOSSMMSSSOhO.",".OhOGWWGGWWGOhO.",".OOWdGGWWGGdWOO.",".OjOGdWWWWdGOjO.",".OkJOWdJJdWOJkO.",".OJjOGWJJdGOJjO.",".OJjOWdZZGWjJSO.",".OSjOGdJJdGjjSO.",".OsOOjjZZjjOOsO.","..OPPPO..OPPPO..","..OppO....OPPPO.",".OTttO....OTttO.",".OOOOO....OOOOO."]},"ulyana_walkB":{"palette":{"O":"#18141c","H":"#9c7150","h":"#69462f","l":"#c29972","S":"#f7d1bd","s":"#e1aa90","B":"#f28c9c","E":"#18141c","w":"#5c3b24","e":"#ffffff","M":"#bc6668","J":"#2a2d38","j":"#191b23","k":"#484e60","Z":"#9aa4b8","P":"#212636","p":"#151824","T":"#1b1a22","t":"#6d7285","G":"#838b99","W":"#eef2f7","d":"#4c5361"},"rows":["................","....OOOOOOOO....","..OOllHHHHllOO..",".OHlHHHhhHHHlhO.",".OHhHlhSShlHhHO.",".OHhHhSSSShHhHO.",".OHhHSSSSSSHhHO.",".OHhSeESSSeEShO.",".OHhSwESSSwEShO.",".OHhSBSSSSSBShO.",".OhHOSSMMSSSOhO.",".OhOGWWGGWWGOhO.",".OOWdGGWWGGdWOO.",".OjOGdWWWWdGOjO.",".OkJOWdJJdWOJkO.",".OJjOGWJJdGOJjO.",".OSjOWdZZGWjJJO.",".OsjOGdJJdGjjsO.","..OOjjjZZjjjOO..","..OPPPO..OPPPO..",".OPPPO....OppO..",".OTttO....OTttO.",".OOOOO....OOOOO."]},"pine_tall":{"palette":{"O":"#141a1d","G":"#1f5343","g":"#15392f","L":"#307058","W":"#eef3fa","w":"#c2cfe0","T":"#63412d","t":"#42291c"},"rows":[".........OO.........","........OWWO........",".......OWWWWO.......",".......OwWLLwO......","......OggGLLgOO.....",".....OOgGGLLggOO....","....OWWWGGLGWWWWO...","....OwWggGLLgWwWO...","...OggGGGLGGGggOO...","...OggGGLGLLGggOO...","..OWWWggGGLLgWWWWO..","..OwWWgGGLGGGWWwWO..",".OgggGGLGGLGGgggOO..",".OggGGLLGGGLGGggOO..","OWWWWgGGLLGGGgWWWWO.","OwWWwggGGLGGggwWWwO.",".OgggGGLGGLLGGgggO..",".OOgggGGLLGGGgggOO..","..OOgggGGLGGgggOO...","...OOwggGGggwOOO....",".....OOOtTTOOO......",".......OtTTO........",".......OtTTO........",".......OtTTO........",".......OOOOO........"]},"pine_small":{"palette":{"O":"#141a1d","G":"#1f5343","g":"#15392f","L":"#307058","W":"#eef3fa","w":"#c2cfe0","T":"#63412d","t":"#42291c"},"rows":["......OO......",".....OWWO.....","....OWWWWO....","....OwLLwO....","...OgGLLGgO...","..OWWGLLGWO...","..OwggGGgwO...",".OggGGLLggO...",".OWggGGLgWO...","OgggGGLGgggO..","OwggGGLLggwO..",".OOggGGLggOO..","..OOgGGggOO...","....OOtTOO....",".....OtTO.....",".....OtTO.....",".....OOOO....."]},"bare_tree":{"palette":{"O":"#18141c","B":"#524b59","b":"#322d38","W":"#eef2f9"},"rows":["....O......O....","...OBO..O.OWO...","..OWBO.OBO.OBO..","..O.OBOOBOOBO...",".....OBBBObO..O.",".O...ObbBOBO.OWO","OWO...ObOBOOOBO.",".OBO..ObBBbOBO..","..OBO.OBbbBBO...","...OBOObBBbO....","....OBBBbbO.....",".....OBbbO......",".....ObBBO......",".....ObBBO......",".....ObBBO......",".....ObBBO......","....ObbBbbO.....","....ObbBbbO.....","....OOOOOOO....."]},"xmas_1":{"palette":{"O":"#141a1d","G":"#1f5343","g":"#15392f","L":"#307058","W":"#eef3fa","w":"#c2cfe0","T":"#63412d","t":"#42291c","Y":"#ffd94a","y":"#f29e26","R":"#e8435e","C":"#4ed4f2","P":"#ff9cc4","e":"#ffffff"},"rows":["........YY........",".......YYYY.......","........yY........",".......OWWO.......","......OggLgO......",".....OgRGLGgO.....","....OWWGGLLwWO....","...OggGGLCYggOO...","...OggGGGLGGgOO...","..OWWWgGGPggWWWO..","..OgGRGGLGGGLgGO..",".OgggGGLGYGGgggO..",".OWWWggGGGRgWWWO..","OgggGCLGGGGLGgggOO","OggGYGGLGGLGPgggOO",".OOgggGGLLGGGggOO.","..OOgggGGLGgggOO..","...OOOOOtTOOOOO...",".......OtTO.......",".......OtTO.......",".......OOOO......."]},"xmas_2":{"palette":{"O":"#141a1d","G":"#1f5343","g":"#15392f","L":"#307058","W":"#eef3fa","w":"#c2cfe0","T":"#63412d","t":"#42291c","Y":"#ffd94a","y":"#f29e26","R":"#e8435e","C":"#4ed4f2","P":"#ff9cc4","e":"#ffffff"},"rows":["........yY........",".......YeeY.......","........yY........",".......OWWO.......","......OggLgO......",".....OgPGLGgO.....","....OWWGGLLwWO....","...OggGGLRYggOO...","...OggGGGLGGgOO...","..OWWWgGGCggWWWO..","..OgGPGGLGGGLgGO..",".OgggGGLGYGGgggO..",".OWWWggGGGPgWWWO..","OgggGRLGGGGLGgggOO","OggGYGGLGGLGCgggOO",".OOgggGGLLGGGggOO.","..OOgggGGLGgggOO..","...OOOOOtTOOOOO...",".......OtTO.......",".......OtTO.......",".......OOOO......."]},"lamp":{"palette":{"O":"#14131c","M":"#383d4d","m":"#232633","Y":"#fff1a6","y":"#ffcb47","W":"#eef4fc"},"rows":["....WWW....","...OOOOO...","..OMMMmMO..",".OOMYYYYOO.","..OYYYYyO..","..OYyYYyO..","..OOyyyyO..","...OMmmO...","....OMO....","....OmO....","....OmO....","....OmO....","....OmO....","....OmO....","....OmO....","....OmO....","....OmO....","....OmO....","....OmO....","....OmO....","...OMmMO...","..OMMmmMO..","..OOOOOOO.."]},"snowman":{"palette":{"O":"#18141c","W":"#f5f8fd","w":"#c2cde0","R":"#d93d54","r":"#9e263b","N":"#f28729","B":"#5a3a26","K":"#18141c"},"rows":["....OOOOOO....","...OWWWWWWO...","..OWWKWKWWWO..","..OWWWNNWWWO..","...OwWWWWwO...","...ORRRRRRO...","..OORrRRrrOO..",".BOOWWWWrROOB.","B.OWWKKWWwO.B.","..OWWWWWWWwO..","..OWWWKKWWwO..","..OwwWWWwwOO..","...OwwwwwwO...","....OOOOOO...."]},"cabin_1":{"palette":{"O":"#18141c","W":"#f2f6fc","w":"#c2cfe0","R":"#5b4b5c","r":"#3f3442","C":"#7c4c39","c":"#543226","L":"#8f5d3e","l":"#6b422a","D":"#4f301e","d":"#362014","Y":"#ffe073","y":"#f5a638","G":"#4be0a5","P":"#ff6687","B":"#ffd452"},"rows":["....................OCCCCO......","....................OOWWOO......","....................OcCCcO......","....................OCcCcO......","...............OO...OcCCcO......","..............OWWO..OCcCcO......","............OOWWWWO.OcCCcO......","..........OOWWWWWWWOOcCCcO......","........OOWWWWWWWWWWWOWWWO......","......OOWWWWWWWWWWWWWWWWWO......","....OOWWWWWWWWWWWWWWWWWWWWO.....","..OOWWWWWWWWWWWWWWWWWWWWWWWWO...",".OOWwwwWWWWwwwWWWWwwwWWWWwwwOO..",".ORRRrrRRRRrrRRRRrrRRRRrrRRRRO..",".OOGPBPBGPPBGPBGGPBPBGPPBGPBGO..","..OLlLLlLLlLLlLLlLLlLLlLLlLLO...","..OLlOYYYYOlLLlODDDDlLOYYYYOO...","..OLlOYyyYOlLLlODdDDlLOYyyYOO...","..OLlOYYYYOlLLlODdYDlLOYYYYOO...","..OLlOOOOOOlLLlODdDDlLOOOOOOO...","..OLlLLlLLlLLlLLDDDDlLLlLLlLO...","..OLlLLlLLlLLlLLDDDDlLLlLLlLO...","..OllllllllllllODDDDOlllllllO...","...OOOOOOOOOOOOOOWWWOOOOOOOOO..."]},"cabin_2":{"palette":{"O":"#18141c","W":"#f2f6fc","w":"#c2cfe0","R":"#5b4b5c","r":"#3f3442","C":"#7c4c39","c":"#543226","L":"#8f5d3e","l":"#6b422a","D":"#4f301e","d":"#362014","Y":"#ffe073","y":"#f5a638","G":"#4be0a5","P":"#ff6687","B":"#ffd452"},"rows":["....................OCCCCO......","....................OOWWOO......","....................OcCCcO......","....................OCcCcO......","...............OO...OcCCcO......","..............OWWO..OCcCcO......","............OOWWWWO.OcCCcO......","..........OOWWWWWWWOOcCCcO......","........OOWWWWWWWWWWWOWWWO......","......OOWWWWWWWWWWWWWWWWWO......","....OOWWWWWWWWWWWWWWWWWWWWO.....","..OOWWWWWWWWWWWWWWWWWWWWWWWWO...",".OOWwwwWWWWwwwWWWWwwwWWWWwwwOO..",".ORRRrrRRRRrrRRRRrrRRRRrrRRRRO..",".OOBGPBGPBGPBGBBGPBGPBGPBGPBBO..","..OLlLLlLLlLLlLLlLLlLLlLLlLLO...","..OLlOYYYYOlLLlODDDDlLOYYYYOO...","..OLlOYyyYOlLLlODdDDlLOYyyYOO...","..OLlOYYYYOlLLlODdYDlLOYYYYOO...","..OLlOOOOOOlLLlODdDDlLOOOOOOO...","..OLlLLlLLlLLlLLDDDDlLLlLLlLO...","..OLlLLlLLlLLlLLDDDDlLLlLLlLO...","..OllllllllllllODDDDOlllllllO...","...OOOOOOOOOOOOOOWWWOOOOOOOOO..."]},"chest_closed":{"palette":{"O":"#18141c","B":"#8f5530","b":"#61361e","G":"#ffd44d","g":"#c98824","Y":"#fff5b0","K":"#3c323e","W":"#eef4fc"},"rows":["...OOWWWWWWOO...","..OGGGGGGGGGGO..",".OGbbbbbbbbbbGO.",".OGBBBBBBBBBBGO.",".OGBBBBGGGBBBGO.",".OgggggGYGggggO.",".OBBBBBgKgBBBBO.",".OBbbbbGGGbbbBO.",".OBBBBBBBBBBBBO.",".OBbbbbbbbbbbBO.",".OGgGGGGGGGGgGO.","..OOOOOOOOOOOO.."]},"chest_gold":{"palette":{"O":"#18141c","B":"#8f5530","b":"#61361e","G":"#ffd44d","g":"#c98824","Y":"#fff5b0","K":"#3c323e","W":"#eef4fc"},"rows":["...OOWWWWWWOO...","..OYYYYYYYYYYO..",".OYGGGGGGGGGGYO.",".OYGGgYYYYgGGYO.",".OYGGGGYYGGGGYO.",".OggGGGYYGGGggO.",".OGGGGGgKgGGGGO.",".OGggggGGGgggGO.",".OGGGGGGGGGGGGO.",".OGggggggggggGO.",".OYgGGGGGGGGgYO.","..OOOOOOOOOOOO.."]},"chest_open":{"palette":{"O":"#18141c","B":"#8f5530","b":"#61361e","G":"#ffd44d","g":"#c98824","Y":"#fff5b0","K":"#3c323e","W":"#eef4fc"},"rows":["..OGGGGGGGGGGO..",".OGbbbbbbbbbbGO.",".OggGGGGGGGGggO.",".OYYYYYYYYYYYYO.",".OGgYYYYYYYYgGO.",".OBBggggggggBBO.",".OBbbbbbbbbbbBO.",".OBBBBBggBBBBBO.",".OBBBBBgKBBBBBO.",".OBbbbbbbbbbbBO.",".OGgGGGGGGGGgGO.","..OOOOOOOOOOOO.."]},"gift_final":{"palette":{"O":"#18141c","R":"#e83858","r":"#a81e3a","L":"#ff6682","G":"#ffd44d","g":"#cc881c","Y":"#fff4b8"},"rows":[".....OOOO....OOOO.....","....OGYYGO..OGYYGO....","....OGggGO..OGggGO....",".....OGGGOOOGGGGO.....","..OOOOOOGYYYYGOOOOOO..",".ORRRRRROGGGGORRRRRRO.",".OLLLLLLOGGGGOLRLLRLO.",".ORRRRRROGGGGORRRRRRO.",".OrrrrrrOGgggOrrrrrrO.","..OrrrrrOGgggOrrrrrO..","..ORRRRROGGGGORRRRRO..","..ORRRRROGGGGORRRRRO..","..OGGGGGOGGGGOGGGGGO..","..OgggggOGgggOgggggO..","..ORRRRROGGGGORRRRRO..","..ORRRRROGGGGORRRRRO..","..OrrrrrOGgggOrrrrrO..","..OrrrrrOGgggOrrrrrO..","...OOOOOOOOOOOOOOOO..."]},"signpost":{"palette":{"O":"#18141c","B":"#8f5e3b","b":"#5e3b24","P":"#e8dcc4","W":"#eef3fa","k":"#38313b"},"rows":["..OOWWWWWWWOO..",".OBBBBBBBBBbBO.",".OBPPkPkPPkPBO.",".OBPPkPkPPkPBO.",".OBPPPPPPPPPbO.",".OBbbbbbbbbbBO.","..OOOOObBOOOO..","......OBbO.....","......OBbO.....","......OBbO.....","......OBbO.....","......OOOO....."]},"mailbox":{"palette":{"O":"#18141c","R":"#d93f58","r":"#99253a","W":"#f4f7fc","H":"#ff8ca3","B":"#6b4c3a"},"rows":["..OOOOOOO...",".ORRRRRWWO..","ORRRRRRRWWO.","ORrHHrRRrRO.","ORHHHHHRrrO.","ORrHHHrRrrO.","ORrrrrrRrrO.",".OOOOOOOOO..","....OBO.....","....OBO.....","....OBO.....","....OOO....."]},"bush_berry":{"palette":{"O":"#18141c","G":"#28614e","g":"#194034","W":"#eef3fa","R":"#e0405a"},"rows":["...OOWWWOO....","..OWWGGGWWOO..",".OGGGGRGGGWWO.","OggGRGGGGggGGO","OgggGGGGGGRggO",".OOgggGGgggOO.","...OOOOOOOO..."]},"bush_autumn":{"palette":{"O":"#18141c","A":"#e07b39","a":"#a84a24","Y":"#f5c151","W":"#eef3fa","R":"#d93b50"},"rows":["...OOWWWOO....","..OWWAAAYYOO..",".OAAYAAAAaWWO.","OaaAYAAaAAaaAO","OaaaAARRRaaaAO",".OOaOWWWOOaOO.","...OOOOOOOO..."]},"bench":{"palette":{"O":"#18141c","B":"#8f5b3a","b":"#5e3820","W":"#eef4fc","M":"#353642"},"rows":["..OOWWWWWWWWOO..",".OBBBBBBBBBBBBO.",".ObbbbbbbbbbbbO.",".OBBBBBBBBBBBBO.",".OOWWWWWWWWWWOO.","ObbbbbbbbbbbbbbO",".OMOOOOOOOOOOMO.",".OM..........MO.",".OO..........OO."]},"campfire_1":{"palette":{"O":"#18141c","S":"#7d828f","s":"#525661","B":"#6b422a","Y":"#fff08a","F":"#ff992b","R":"#e04038"},"rows":[".....YY.....","....YFFY....","...YFRRFY...","..OFRYYRFO..","..BBRFFRBB..",".OBOBBBBOBO.","OSSOBBBBOSSO","OsOsSOOsOsSO",".OOOOOOOOOO."]},"campfire_2":{"palette":{"O":"#18141c","S":"#7d828f","s":"#525661","B":"#6b422a","Y":"#fff08a","F":"#ff992b","R":"#e04038"},"rows":["....YY......","...YFFY.Y...","...FRRFFY...","..OFRYYRFO..","..BBFRFRBB..",".OBOBBBBOBO.","OSSOBBBBOSSO","OsOsSOOsOsSO",".OOOOOOOOOO."]},"cat_1":{"palette":{"O":"#18141c","C":"#e89448","c":"#b5682a","W":"#fae8d2","E":"#18141c","P":"#f28f9f"},"rows":[".O...O......","OCO.OCO.....","OCCCCCcO..O.","OCECPCECO.CO","OCWWCWcCO.CO",".OCCCCcOO.CO",".OWWWCCcO.CO",".OCCCCccO.CO",".OcccCCCcOO.","..OO.OOOOO.."]},"cat_2":{"palette":{"O":"#18141c","C":"#e89448","c":"#b5682a","W":"#fae8d2","E":"#18141c","P":"#f28f9f"},"rows":[".O...O......","OCO.OCO.....","OCCCCCcO.O..","OCECPCECOcO.","OCWWCWcCOcO.",".OCCCCcOOcO.",".OWWWCCcOcO.",".OCCCCccOcO.",".OcccCCCcO..","..OO.OOOOO.."]},"pumpkin":{"palette":{"O":"#18141c","G":"#3c7a48","P":"#f08024","p":"#b85414","Y":"#fff08a"},"rows":[".....OO.....","....OGGO....","..OOOGOOOO..",".OPpPPPPPpO.","OPpPYpPYpPpO","OPpPPpPPPpPO","OPpPYppYPpPO","OpPppYYppPpO",".OOpPPPPpOO.","..OOOOOOOO.."]},"woodpile":{"palette":{"O":"#18141c","W":"#eef4fc","B":"#825031","b":"#54311c","C":"#c9a67d"},"rows":["..OOWWWWWWOO..",".OWWBBBBBBWWO.","OCCCCOBBBCCCCO","OCbCCOBbOCbCCO","OCCCCObbOCCCCO","ObbbOCCCCObbbO","ObbOCbCCbCObbO","OOOOOOOOOOOOOO"]},"garland_1":{"palette":{"O":"#18141c","B":"#6b422a","Y":"#ffe066","R":"#ff5c77","C":"#5ee6e6","M":"#302b36"},"rows":["OO..M..M..M..M..M..OO","OBOMYMOMRMOMCMOMYMOBO","OBO.O..O..O..O..O.OBO","OBO...............OBO","OBO...............OBO","OBO...............OBO","OBO...............OBO","OOO...............OOO"]},"garland_2":{"palette":{"O":"#18141c","B":"#6b422a","Y":"#ffe066","R":"#ff5c77","C":"#5ee6e6","M":"#302b36"},"rows":["OO..M..M..M..M..M..OO","OBOMCMOMYMOMRMOMCMOBO","OBO.O..O..O..O..O.OBO","OBO...............OBO","OBO...............OBO","OBO...............OBO","OBO...............OBO","OOO...............OOO"]}};
+  const STAMPS = {};
+
+  function compileSprite(name, def) {
+    const h = def.rows.length;
+    const w = def.rows[0].length;
+    const c = document.createElement('canvas');
+    c.width = w;
+    c.height = h;
+    const cx = c.getContext('2d');
+    cx.imageSmoothingEnabled = false;
+    for (let y = 0; y < h; y++) {
+      const row = def.rows[y];
+      for (let x = 0; x < w; x++) {
+        const ch = row[x];
+        if (ch === '.' || !def.palette[ch]) continue;
+        cx.fillStyle = def.palette[ch];
+        cx.fillRect(x, y, 1, 1);
+      }
+    }
+    STAMPS[name] = c;
   }
 
-  function drawBackdrop(ctx, w, h, time, isMobile) {
-    const horizonY = isMobile ? h * 0.14 : h * 0.24;
+  Object.keys(RAW_SPRITES).forEach(k => compileSprite(k, RAW_SPRITES[k]));
 
-    const sky = ctx.createLinearGradient(0, 0, 0, horizonY + 80);
-    sky.addColorStop(0, '#071124');
-    sky.addColorStop(0.55, '#112647');
-    sky.addColorStop(1, '#1d3b66');
-    ctx.fillStyle = sky;
-    ctx.fillRect(0, 0, w, horizonY + 80);
-
-    ctx.save();
-    ctx.globalCompositeOperation = 'screen';
-    const auroraX = w * (0.35 + Math.sin(time * 0.00025) * 0.08);
-    const aurora = ctx.createRadialGradient(auroraX, horizonY * 0.45, 10, auroraX, horizonY * 0.45, w * 0.48);
-    aurora.addColorStop(0, 'rgba(92, 232, 198, 0.16)');
-    aurora.addColorStop(0.45, 'rgba(92, 165, 255, 0.10)');
-    aurora.addColorStop(1, 'rgba(0, 0, 0, 0)');
-    ctx.fillStyle = aurora;
-    ctx.fillRect(0, 0, w, horizonY + 50);
-    ctx.restore();
-
-    const starCount = isMobile ? 42 : 70;
-    for (let i = 0; i < starCount; i++) {
-      const sx = ((i * 197.3) % 1) * w;
-      const sy = ((i * 83.7) % 1) * (horizonY * 0.88);
-      const twinkle = 0.4 + 0.6 * Math.abs(Math.sin(time * 0.0014 + i * 1.9));
-      const r = (i % 5 === 0) ? 1.7 : 1.0;
-      ctx.fillStyle = `rgba(235, 245, 255, ${twinkle * 0.85})`;
-      ctx.beginPath();
-      ctx.arc(sx, sy, r, 0, Math.PI * 2);
-      ctx.fill();
+  // Рисование спрайта по нижней средней точке (якорь "ноги / основание")
+  function drawStamp(ctx, name, cx, bottomY, flipX = false) {
+    const stamp = STAMPS[name];
+    if (!stamp) return;
+    const x = Math.round(cx - stamp.width / 2);
+    const y = Math.round(bottomY - stamp.height);
+    if (flipX) {
+      ctx.save();
+      ctx.translate(Math.round(cx), y);
+      ctx.scale(-1, 1);
+      ctx.drawImage(stamp, Math.round(-stamp.width / 2), 0);
+      ctx.restore();
+    } else {
+      ctx.drawImage(stamp, x, y);
     }
-
-    const moonX = w * 0.84;
-    const moonY = Math.max(36, horizonY * 0.42);
-    const moonGlow = ctx.createRadialGradient(moonX, moonY, 6, moonX, moonY, 72);
-    moonGlow.addColorStop(0, 'rgba(255, 246, 212, 0.42)');
-    moonGlow.addColorStop(0.4, 'rgba(180, 215, 255, 0.14)');
-    moonGlow.addColorStop(1, 'rgba(180, 215, 255, 0)');
-    ctx.fillStyle = moonGlow;
-    ctx.beginPath();
-    ctx.arc(moonX, moonY, 72, 0, Math.PI * 2);
-    ctx.fill();
-
-    ctx.fillStyle = '#fff6dc';
-    ctx.beginPath();
-    ctx.arc(moonX, moonY, isMobile ? 16 : 21, 0, Math.PI * 2);
-    ctx.fill();
-
-    ctx.fillStyle = '#25426c';
-    ctx.beginPath();
-    ctx.moveTo(0, horizonY + 12);
-    for (let x = 0; x <= w; x += 20) {
-      const y = horizonY - 12 - Math.sin(x * 0.009 + 0.8) * 18 - Math.cos(x * 0.021) * 7;
-      ctx.lineTo(x, y);
-    }
-    ctx.lineTo(w, h);
-    ctx.lineTo(0, h);
-    ctx.closePath();
-    ctx.fill();
-
-    const snowGrad = ctx.createLinearGradient(0, horizonY, 0, h);
-    snowGrad.addColorStop(0, '#c8dbf2');
-    snowGrad.addColorStop(0.28, '#dce9f9');
-    snowGrad.addColorStop(0.7, '#d0e2f7');
-    snowGrad.addColorStop(1, '#bdd4f0');
-
-    ctx.fillStyle = snowGrad;
-    ctx.beginPath();
-    ctx.moveTo(0, horizonY + 6);
-    for (let x = 0; x <= w; x += 24) {
-      const y = horizonY + Math.sin(x * 0.008) * 10 + Math.cos(x * 0.017) * 5;
-      ctx.lineTo(x, y);
-    }
-    ctx.lineTo(w, h);
-    ctx.lineTo(0, h);
-    ctx.closePath();
-    ctx.fill();
-
-    ctx.save();
-    ctx.fillStyle = 'rgba(255, 255, 255, 0.34)';
-    for (let i = 0; i < 6; i++) {
-      const dx = ((i * 0.21 + 0.08) % 1) * w;
-      const dy = horizonY + 70 + ((i * 0.17) % 0.78) * (h - horizonY - 90);
-      ctx.beginPath();
-      ctx.ellipse(dx, dy, isMobile ? 95 : 165, isMobile ? 28 : 42, 0, 0, Math.PI * 2);
-      ctx.fill();
-    }
-    ctx.restore();
   }
 
-  function drawCabin(ctx, x, y, scale, time) {
-    ctx.save();
-    ctx.translate(x, y);
-    ctx.scale(scale, scale);
-
-    ctx.fillStyle = 'rgba(25, 50, 88, 0.24)';
-    ctx.beginPath();
-    ctx.ellipse(0, 14, 34, 9, 0, 0, Math.PI * 2);
-    ctx.fill();
-
-    for (let i = 0; i < 4; i++) {
-      const t = ((time * 0.0005 + i * 0.25) % 1);
-      const sx = 14 + Math.sin(t * 5 + i) * 6;
-      const sy = -36 - t * 34;
-      ctx.fillStyle = `rgba(235, 244, 255, ${(1 - t) * 0.35})`;
-      ctx.beginPath();
-      ctx.arc(sx, sy, 4 + t * 7, 0, Math.PI * 2);
-      ctx.fill();
+  function drawPixelEllipse(ctx, cx, cy, rx, ry, color) {
+    ctx.fillStyle = color;
+    const x0 = Math.round(cx);
+    const y0 = Math.round(cy);
+    for (let dy = -ry; dy <= ry; dy++) {
+      const span = Math.round(rx * Math.sqrt(Math.max(0, 1 - (dy * dy) / (ry * ry + 0.01))));
+      if (span > 0) ctx.fillRect(x0 - span, y0 + dy, span * 2, 1);
     }
-
-    ctx.fillStyle = '#5c4038';
-    ctx.fillRect(10, -36, 8, 16);
-
-    ctx.fillStyle = '#5a3a2c';
-    ctx.fillRect(-24, -14, 48, 28);
-    ctx.fillStyle = '#472d22';
-    ctx.fillRect(-24, -14, 16, 28);
-
-    ctx.fillStyle = '#314461';
-    ctx.beginPath();
-    ctx.moveTo(-30, -12);
-    ctx.lineTo(0, -34);
-    ctx.lineTo(30, -12);
-    ctx.closePath();
-    ctx.fill();
-
-    ctx.strokeStyle = '#f4f9ff';
-    ctx.lineWidth = 5;
-    ctx.lineCap = 'round';
-    ctx.lineJoin = 'round';
-    ctx.beginPath();
-    ctx.moveTo(-29, -12);
-    ctx.lineTo(0, -34);
-    ctx.lineTo(29, -12);
-    ctx.stroke();
-
-    const glow = ctx.createRadialGradient(4, 0, 2, 4, 4, 36);
-    glow.addColorStop(0, 'rgba(255, 206, 112, 0.55)');
-    glow.addColorStop(1, 'rgba(255, 190, 90, 0)');
-    ctx.fillStyle = glow;
-    ctx.beginPath();
-    ctx.arc(4, 2, 36, 0, Math.PI * 2);
-    ctx.fill();
-
-    ctx.fillStyle = '#ffd57a';
-    ctx.fillRect(-4, -6, 10, 10);
-    ctx.fillRect(10, -6, 8, 10);
-    ctx.strokeStyle = '#472d22';
-    ctx.lineWidth = 1.2;
-    ctx.strokeRect(-4, -6, 10, 10);
-    ctx.strokeRect(10, -6, 8, 10);
-
-    ctx.restore();
   }
 
-  function drawTree(ctx, x, y, scale, seed, time) {
-    ctx.save();
-    ctx.translate(x, y);
-    ctx.scale(scale, scale);
-
-    const sway = Math.sin(time * 0.001 + seed) * 1.1;
-
-    ctx.fillStyle = 'rgba(32, 60, 102, 0.22)';
-    ctx.beginPath();
-    ctx.ellipse(4, 4, 20, 7, 0, 0, Math.PI * 2);
-    ctx.fill();
-
-    ctx.fillStyle = '#4a3328';
-    ctx.fillRect(-3.5, -6, 7, 11);
-
-    const tiers = [
-      { y: -6, w: 22, h: 20, c1: '#174038', c2: '#1f5449' },
-      { y: -19, w: 17, h: 19, c1: '#1a4a40', c2: '#246355' },
-      { y: -31, w: 12, h: 17, c1: '#1e564a', c2: '#2b7363' }
-    ];
-
-    tiers.forEach((t, idx) => {
-      const s = sway * (idx + 1) * 0.45;
-      ctx.fillStyle = t.c1;
-      ctx.beginPath();
-      ctx.moveTo(s, t.y - t.h);
-      ctx.lineTo(-t.w, t.y);
-      ctx.lineTo(0, t.y + 3);
-      ctx.closePath();
-      ctx.fill();
-
-      ctx.fillStyle = t.c2;
-      ctx.beginPath();
-      ctx.moveTo(s, t.y - t.h);
-      ctx.lineTo(t.w, t.y);
-      ctx.lineTo(0, t.y + 3);
-      ctx.closePath();
-      ctx.fill();
-
-      ctx.fillStyle = '#edf5ff';
-      ctx.beginPath();
-      ctx.moveTo(s, t.y - t.h);
-      ctx.lineTo(-t.w * 0.62, t.y - t.h * 0.36);
-      ctx.quadraticCurveTo(-t.w * 0.25, t.y - t.h * 0.2, s * 0.4, t.y - t.h * 0.42);
-      ctx.quadraticCurveTo(t.w * 0.3, t.y - t.h * 0.18, t.w * 0.64, t.y - t.h * 0.36);
-      ctx.closePath();
-      ctx.fill();
-    });
-
-    ctx.restore();
-  }
-
-  function drawLamp(ctx, x, y, scale, time) {
-    ctx.save();
-    ctx.translate(x, y);
-    ctx.scale(scale, scale);
-
-    const pulse = 0.92 + 0.08 * Math.sin(time * 0.004 + x);
-
-    const snowLight = ctx.createRadialGradient(0, 2, 2, 0, 2, 42 * pulse);
-    snowLight.addColorStop(0, 'rgba(255, 212, 128, 0.38)');
-    snowLight.addColorStop(0.55, 'rgba(255, 195, 100, 0.12)');
-    snowLight.addColorStop(1, 'rgba(255, 195, 100, 0)');
-    ctx.fillStyle = snowLight;
-    ctx.beginPath();
-    ctx.ellipse(0, 2, 42 * pulse, 18 * pulse, 0, 0, Math.PI * 2);
-    ctx.fill();
-
-    ctx.fillStyle = '#222b3d';
-    ctx.fillRect(-2, -36, 4, 38);
-    ctx.fillRect(-5, -2, 10, 4);
-
-    const halo = ctx.createRadialGradient(0, -39, 2, 0, -39, 34 * pulse);
-    halo.addColorStop(0, 'rgba(255, 232, 165, 0.85)');
-    halo.addColorStop(0.4, 'rgba(255, 196, 95, 0.28)');
-    halo.addColorStop(1, 'rgba(255, 180, 75, 0)');
-    ctx.fillStyle = halo;
-    ctx.beginPath();
-    ctx.arc(0, -39, 34 * pulse, 0, Math.PI * 2);
-    ctx.fill();
-
-    ctx.fillStyle = '#fff2c4';
-    ctx.beginPath();
-    ctx.moveTo(-4, -34);
-    ctx.lineTo(-5.5, -43);
-    ctx.lineTo(5.5, -43);
-    ctx.lineTo(4, -34);
-    ctx.closePath();
-    ctx.fill();
-
-    ctx.fillStyle = '#1b2333';
-    ctx.beginPath();
-    ctx.moveTo(-7, -43);
-    ctx.lineTo(0, -49);
-    ctx.lineTo(7, -43);
-    ctx.closePath();
-    ctx.fill();
-
-    ctx.fillStyle = '#f2f7ff';
-    ctx.beginPath();
-    ctx.arc(0, -47.5, 3, Math.PI, 0);
-    ctx.fill();
-
-    ctx.restore();
-  }
-
-  function drawSnowman(ctx, x, y, scale) {
-    ctx.save();
-    ctx.translate(x, y);
-    ctx.scale(scale, scale);
-
-    ctx.fillStyle = 'rgba(30, 56, 96, 0.2)';
-    ctx.beginPath();
-    ctx.ellipse(2, 3, 13, 5, 0, 0, Math.PI * 2);
-    ctx.fill();
-
-    const bodyGrad = ctx.createRadialGradient(-3, -10, 2, 0, -8, 13);
-    bodyGrad.addColorStop(0, '#ffffff');
-    bodyGrad.addColorStop(1, '#bdd3ee');
-    ctx.fillStyle = bodyGrad;
-    ctx.beginPath();
-    ctx.arc(0, -8, 10.5, 0, Math.PI * 2);
-    ctx.fill();
-
-    ctx.beginPath();
-    ctx.arc(0, -21, 7.2, 0, Math.PI * 2);
-    ctx.fill();
-
-    ctx.fillStyle = '#d9445c';
-    drawRoundedRect(ctx, -6.5, -16, 13, 3.6, 2);
-    ctx.fill();
-    ctx.fillRect(2, -15, 3.2, 8);
-
-    ctx.fillStyle = '#1b2434';
-    ctx.beginPath();
-    ctx.arc(-2.5, -22.5, 1.1, 0, Math.PI * 2);
-    ctx.arc(2.5, -22.5, 1.1, 0, Math.PI * 2);
-    ctx.fill();
-
-    ctx.fillStyle = '#f58231';
-    ctx.beginPath();
-    ctx.moveTo(0, -21);
-    ctx.lineTo(7, -19.5);
-    ctx.lineTo(0, -19);
-    ctx.closePath();
-    ctx.fill();
-
-    ctx.restore();
-  }
-
-  function drawSnowTrail(ctx, samples) {
-    if (!samples || samples.length < 2) return;
-    ctx.save();
-    ctx.lineCap = 'round';
-    ctx.lineJoin = 'round';
-
-    ctx.strokeStyle = 'rgba(255, 255, 255, 0.72)';
-    ctx.lineWidth = 34;
-    ctx.beginPath();
-    samples.forEach((p, i) => (i === 0 ? ctx.moveTo(p.x, p.y) : ctx.lineTo(p.x, p.y)));
-    ctx.stroke();
-
-    ctx.strokeStyle = '#9bb8db';
-    ctx.lineWidth = 24;
-    ctx.beginPath();
-    samples.forEach((p, i) => (i === 0 ? ctx.moveTo(p.x, p.y) : ctx.lineTo(p.x, p.y)));
-    ctx.stroke();
-
-    ctx.strokeStyle = 'rgba(220, 236, 255, 0.52)';
-    ctx.lineWidth = 14;
-    ctx.setLineDash([12, 16]);
-    ctx.beginPath();
-    samples.forEach((p, i) => (i === 0 ? ctx.moveTo(p.x, p.y) : ctx.lineTo(p.x, p.y)));
-    ctx.stroke();
-
-    ctx.restore();
-  }
-
-  function drawCheckpoint(ctx, node, state, time) {
-    const { x, y, shortName, index } = node;
-    const { visited, current, hovered, isNext, photoCount = 0, hasVoice = false, isReal = false } = state;
-
-    ctx.save();
-    ctx.translate(x, y);
-
-    if (visited || current || isNext || hovered) {
-      const pulse = 0.85 + 0.15 * Math.sin(time * 0.005 + index);
-      const color = current
-        ? 'rgba(255, 107, 139, 0.45)'
-        : visited
-          ? 'rgba(255, 212, 121, 0.36)'
-          : 'rgba(130, 200, 255, 0.42)';
-      const r = hovered ? 32 : 26 * pulse;
-      const g = ctx.createRadialGradient(0, 0, 2, 0, 0, r);
-      g.addColorStop(0, color);
-      g.addColorStop(1, 'rgba(0,0,0,0)');
-      ctx.fillStyle = g;
-      ctx.beginPath();
-      ctx.ellipse(0, 2, r, r * 0.55, 0, 0, Math.PI * 2);
-      ctx.fill();
+  // Тёплое пиксельное свечение с шахматным дизерингом (без размытых градиентов!)
+  function drawDitherGlow(ctx, cx, cy, rOuter, rInner, colorOuter, colorInner) {
+    const x0 = Math.round(cx);
+    const y0 = Math.round(cy);
+    const r2o = rOuter * rOuter;
+    const r2i = rInner * rInner;
+    for (let dy = -rOuter; dy <= rOuter; dy++) {
+      for (let dx = -rOuter; dx <= rOuter; dx++) {
+        const d2 = dx * dx + dy * dy;
+        if (d2 > r2o) continue;
+        if (d2 <= r2i) {
+          if ((dx + dy) % 2 === 0 || d2 <= r2i * 0.45) {
+            ctx.fillStyle = colorInner;
+            ctx.fillRect(x0 + dx, y0 + dy, 1, 1);
+          }
+        } else if ((dx & 1) === 0 && (dy & 1) === 0) {
+          ctx.fillStyle = colorOuter;
+          ctx.fillRect(x0 + dx, y0 + dy, 1, 1);
+        }
+      }
     }
-
-    ctx.fillStyle = 'rgba(20, 42, 78, 0.28)';
-    ctx.beginPath();
-    ctx.ellipse(0, 5, 15, 6, 0, 0, Math.PI * 2);
-    ctx.fill();
-
-    const bounce = hovered ? -3 : (isNext ? Math.sin(time * 0.005) * 2 : 0);
-    ctx.translate(0, bounce);
-
-    const boxColor = visited ? '#d94c6a' : (current ? '#ff6584' : (isReal ? '#2c6e78' : '#335382'));
-    const lidColor = visited ? '#ef5d7c' : (current ? '#ff7c97' : (isReal ? '#388a96' : '#43699e'));
-    const ribbonColor = visited || current || isReal ? '#ffd87a' : '#b7d4f5';
-
-    ctx.fillStyle = boxColor;
-    drawRoundedRect(ctx, -11, -12, 22, 16, 3);
-    ctx.fill();
-
-    ctx.fillStyle = lidColor;
-    drawRoundedRect(ctx, -12.5, -16, 25, 6, 2.5);
-    ctx.fill();
-
-    ctx.fillStyle = ribbonColor;
-    ctx.fillRect(-2.2, -16, 4.4, 20);
-    ctx.beginPath();
-    ctx.ellipse(-4, -18, 4.2, 2.5, -0.35, 0, Math.PI * 2);
-    ctx.ellipse(4, -18, 4.2, 2.5, 0.35, 0, Math.PI * 2);
-    ctx.fill();
-
-    if (visited) {
-      ctx.fillStyle = '#2ecc71';
-      ctx.beginPath();
-      ctx.arc(11, -15, 5.5, 0, Math.PI * 2);
-      ctx.fill();
-      ctx.strokeStyle = '#fff';
-      ctx.lineWidth = 1.6;
-      ctx.beginPath();
-      ctx.moveTo(8.6, -15);
-      ctx.lineTo(10.4, -13.2);
-      ctx.lineTo(13.6, -16.8);
-      ctx.stroke();
-    } else if (photoCount > 0 && isReal) {
-      const txt = photoCount > 99 ? '99+' : String(photoCount);
-      ctx.font = '800 9px Nunito, sans-serif';
-      const bw = Math.max(13, ctx.measureText(txt).width + 6);
-      ctx.fillStyle = '#ffd479';
-      drawRoundedRect(ctx, 11 - bw / 2, -21, bw, 12, 6);
-      ctx.fill();
-      ctx.fillStyle = '#182438';
-      ctx.textAlign = 'center';
-      ctx.textBaseline = 'middle';
-      ctx.fillText(txt, 11, -14.7);
-    }
-
-    if (hasVoice) {
-      ctx.fillStyle = '#4ee8c2';
-      ctx.beginPath();
-      ctx.arc(-11, -15, 4, 0, Math.PI * 2);
-      ctx.fill();
-      ctx.strokeStyle = '#0e1d36';
-      ctx.lineWidth = 1.1;
-      ctx.stroke();
-    }
-
-    ctx.translate(0, -bounce);
-    ctx.font = '800 11px Nunito, sans-serif';
-    const label = shortName;
-    const tw = ctx.measureText(label).width;
-    const pw = tw + 14;
-    ctx.fillStyle = current ? 'rgba(255, 93, 132, 0.94)' : 'rgba(13, 25, 48, 0.86)';
-    drawRoundedRect(ctx, -pw / 2, 10, pw, 18, 9);
-    ctx.fill();
-    ctx.strokeStyle = visited ? 'rgba(255, 212, 121, 0.6)' : (isReal ? 'rgba(100, 224, 214, 0.6)' : 'rgba(255, 255, 255, 0.18)');
-    ctx.lineWidth = 1;
-    ctx.stroke();
-
-    ctx.fillStyle = '#fff';
-    ctx.textAlign = 'center';
-    ctx.textBaseline = 'middle';
-    ctx.fillText(label, 0, 19.5);
-
-    ctx.restore();
   }
 
-  function drawFinalGift(ctx, node, unlocked, hovered, time) {
-    const { x, y } = node;
-    ctx.save();
-    ctx.translate(x, y);
+  // Атмосферный зимний фон с мягкой серо-сиреневой палитрой как в видео
+  function drawBackdrop(ctx, w, h, horizonY, time) {
+    const hy = Math.round(horizonY);
 
-    const pulse = 0.88 + 0.12 * Math.sin(time * 0.004);
-    const glow = ctx.createRadialGradient(0, -6, 4, 0, -6, unlocked ? 44 * pulse : 28);
-    glow.addColorStop(0, unlocked ? 'rgba(255, 110, 145, 0.65)' : 'rgba(155, 185, 230, 0.25)');
-    glow.addColorStop(1, 'rgba(0,0,0,0)');
-    ctx.fillStyle = glow;
-    ctx.beginPath();
-    ctx.arc(0, -6, unlocked ? 44 * pulse : 28, 0, Math.PI * 2);
-    ctx.fill();
-
-    ctx.fillStyle = 'rgba(20, 38, 70, 0.3)';
-    ctx.beginPath();
-    ctx.ellipse(0, 7, 20, 7, 0, 0, Math.PI * 2);
-    ctx.fill();
-
-    const lift = hovered ? -4 : Math.sin(time * 0.004) * 2;
-    ctx.translate(0, lift);
-
-    ctx.fillStyle = unlocked ? '#e63963' : '#4a5c7a';
-    drawRoundedRect(ctx, -16, -18, 32, 23, 4);
-    ctx.fill();
-
-    ctx.fillStyle = unlocked ? '#ff547d' : '#5e7396';
-    drawRoundedRect(ctx, -18, -24, 36, 8, 3);
-    ctx.fill();
-
-    ctx.fillStyle = '#ffd978';
-    ctx.fillRect(-3, -24, 6, 29);
-    ctx.fillRect(-16, -10, 32, 4.5);
-    ctx.beginPath();
-    ctx.ellipse(-6, -27, 6.5, 3.6, -0.35, 0, Math.PI * 2);
-    ctx.ellipse(6, -27, 6.5, 3.6, 0.35, 0, Math.PI * 2);
-    ctx.fill();
-
-    ctx.translate(0, -lift);
-    ctx.font = '800 11px Nunito, sans-serif';
-    const label = unlocked ? '❤️ Финал' : '🔒 Финал';
-    const pw = ctx.measureText(label).width + 16;
-    ctx.fillStyle = unlocked ? 'rgba(230, 57, 99, 0.94)' : 'rgba(15, 25, 45, 0.85)';
-    drawRoundedRect(ctx, -pw / 2, 12, pw, 19, 9.5);
-    ctx.fill();
-    ctx.fillStyle = '#fff';
-    ctx.textAlign = 'center';
-    ctx.textBaseline = 'middle';
-    ctx.fillText(label, 0, 22);
-
-    if (unlocked) {
-      for (let i = 0; i < 4; i++) {
-        const ang = time * 0.0018 + (i * Math.PI) / 2;
-        const sx = Math.cos(ang) * 28;
-        const sy = -10 + Math.sin(ang) * 14;
-        const alpha = 0.45 + 0.55 * Math.abs(Math.sin(time * 0.004 + i));
-        ctx.fillStyle = `rgba(255, 228, 138, ${alpha.toFixed(2)})`;
-        ctx.beginPath();
-        ctx.arc(sx, sy, 2.2, 0, Math.PI * 2);
-        ctx.fill();
+    // 1. Ночное сумеречное небо (ступенчатые полосы + пиксельный дизеринг)
+    const skyColors = ['#1b2135', '#252d47', '#333e5e', '#455175'];
+    const bandH = Math.max(8, Math.ceil((hy + 4) / skyColors.length));
+    for (let i = 0; i < skyColors.length; i++) {
+      const yStart = i * bandH;
+      const yEnd = Math.min(hy + 2, (i + 1) * bandH);
+      ctx.fillStyle = skyColors[i];
+      ctx.fillRect(0, yStart, w, Math.max(0, yEnd - yStart));
+      if (i > 0 && yStart < hy) {
+        ctx.fillStyle = skyColors[i - 1];
+        for (let x = 0; x < w; x += 2) {
+          ctx.fillRect(x + (i % 2), yStart, 1, 1);
+        }
       }
     }
 
-    ctx.restore();
+    // 2. Пиксельные звёзды
+    const starCount = Math.floor(w / 10);
+    for (let i = 0; i < starCount; i++) {
+      const sx = Math.floor(((i * 97.13) % 1) * w);
+      const sy = Math.floor(((i * 41.77) % 1) * Math.max(10, hy - 14));
+      const phase = Math.sin(time * 0.002 + i * 2.1);
+      ctx.fillStyle = phase > 0.55 ? '#fff8d6' : (phase > -0.2 ? '#c5d2f2' : '#7381a6');
+      ctx.fillRect(sx, sy, 1, 1);
+      if (i % 13 === 0 && phase > 0.72) {
+        ctx.fillStyle = 'rgba(255, 248, 214, 0.55)';
+        ctx.fillRect(sx - 1, sy, 3, 1);
+        ctx.fillRect(sx, sy - 1, 1, 3);
+      }
+    }
+
+    // 3. Пиксельный полумесяц
+    const moonX = Math.round(w * 0.86);
+    const moonY = Math.max(12, Math.round(hy * 0.42));
+    drawPixelEllipse(ctx, moonX, moonY, 6, 6, '#f6ecc4');
+    drawPixelEllipse(ctx, moonX + 3, moonY - 1, 5, 5, '#252d47');
+
+    // 4. Медленные плоские пиксельные облака
+    const cloudOffset = Math.floor(time * 0.006) % (w + 60);
+    ctx.fillStyle = '#3d496b';
+    for (let c = 0; c < 3; c++) {
+      const cx = ((c * 140 + cloudOffset) % (w + 60)) - 30;
+      const cy = Math.max(10, Math.round(hy * (0.28 + (c % 2) * 0.25)));
+      ctx.fillRect(cx, cy + 2, 26, 3);
+      ctx.fillRect(cx + 4, cy, 16, 3);
+      ctx.fillRect(cx + 8, cy - 2, 8, 2);
+    }
+
+    // 5. Дальний лес на горизонте (силуэтные пиксельные ёлки)
+    ctx.fillStyle = '#243045';
+    ctx.fillRect(0, hy - 3, w, 6);
+    for (let x = 0; x < w; x += 9) {
+      const th = 4 + ((x * 13) % 7);
+      const mid = x + 4;
+      for (let r = 0; r < th; r++) {
+        const hw = Math.floor(r * 0.6) + 1;
+        ctx.fillRect(mid - hw, hy - 2 - th + r, hw * 2, 1);
+      }
+    }
+
+    // 6. Основной снежный покров (мягкий серебристо-сиреневый как в видео!)
+    ctx.fillStyle = '#c4c9d6';
+    ctx.fillRect(0, hy + 2, w, h - hy);
+
+    // Снежная кромка горизонта
+    ctx.fillStyle = '#e5e9f2';
+    ctx.fillRect(0, hy + 1, w, 2);
+    ctx.fillStyle = '#adb4c4';
+    for (let x = 0; x < w; x += 4) {
+      if ((x * 7) % 11 > 4) ctx.fillRect(x, hy + 3, 2, 1);
+    }
+
+    // 7. Спокойные сугробы (несколько светлых и теневых слоёв для рельефа)
+    for (let i = 0; i < 8; i++) {
+      const dx = Math.floor(((i * 0.19 + 0.06) % 1) * w);
+      const dy = Math.floor(hy + 18 + ((i * 0.27) % 0.85) * (h - hy - 24));
+      drawPixelEllipse(ctx, dx, dy + 2, 24 + (i % 3) * 8, 6, '#b4bac9');
+      drawPixelEllipse(ctx, dx - 1, dy, 22 + (i % 3) * 8, 5, '#d7dbe6');
+    }
+
+    // 8. Крошечные искорки и фактура снега
+    for (let i = 0; i < Math.floor((w * h) / 700); i++) {
+      const px = Math.floor(((i * 73.17) % 1) * w);
+      const py = Math.floor(hy + 6 + ((i * 31.83) % 1) * (h - hy - 10));
+      if (i % 4 === 0) {
+        const spark = Math.sin(time * 0.003 + i) > 0.72;
+        ctx.fillStyle = spark ? '#ffffff' : '#dce1ec';
+      } else {
+        ctx.fillStyle = '#adb4c4';
+      }
+      ctx.fillRect(px, py, 1, 1);
+    }
   }
 
-  function drawCharacter(ctx, person, x, y, dir, walkPhase, isWalking, time, scale = 1) {
-    ctx.save();
-    ctx.translate(x, y);
-    const charScale = (person === 'ulyana' ? 0.94 : 1.02) * scale;
-    ctx.scale(charScale, charScale);
+  // Замёрзший пиксельный прудик (возле апреля)
+  function drawIcePond(ctx, cx, cy) {
+    drawPixelEllipse(ctx, cx, cy, 18, 8, '#eef3fa');
+    drawPixelEllipse(ctx, cx, cy, 16, 6, '#84b6cf');
+    drawPixelEllipse(ctx, cx - 2, cy - 1, 13, 4, '#a2d2e8');
+    // Белые пиксельные трещинки/блики льда
+    ctx.fillStyle = '#e8f7ff';
+    ctx.fillRect(cx - 7, cy - 2, 5, 1);
+    ctx.fillRect(cx - 5, cy - 1, 2, 1);
+    ctx.fillRect(cx + 3, cy + 1, 6, 1);
+  }
 
-    const bob = isWalking ? Math.abs(Math.sin(walkPhase)) * -3.2 : Math.sin(time * 0.0035 + (person === 'ulyana' ? 1.2 : 0)) * 0.8;
-    const legSwing = isWalking ? Math.sin(walkPhase) * 4.5 : 0;
-    const armSwing = isWalking ? -Math.sin(walkPhase) * 3.5 : 0;
-    const blink = (Math.floor((time + (person === 'ulyana' ? 1700 : 0)) / 3600) !== Math.floor((time + (person === 'ulyana' ? 1700 : 0) + 120) / 3600));
+  // Каменная пиксельная тропинка из точек-плиток (как в видео)
+  function drawStoneTrail(ctx, samples, visitedCount) {
+    if (!samples || samples.length < 2) return;
+    let lastX = -999;
+    let lastY = -999;
+    let stepIdx = 0;
 
-    ctx.fillStyle = 'rgba(22, 44, 80, 0.3)';
-    ctx.beginPath();
-    ctx.ellipse(0, 2, 12, 4.5, 0, 0, Math.PI * 2);
-    ctx.fill();
+    for (let i = 0; i < samples.length; i++) {
+      const pt = samples[i];
+      const dist = Math.hypot(pt.x - lastX, pt.y - lastY);
+      if (dist < 6.5) continue;
+      lastX = pt.x;
+      lastY = pt.y;
+      stepIdx++;
 
-    ctx.save();
-    ctx.translate(0, bob);
-    if (dir < 0) ctx.scale(-1, 1);
+      const sx = Math.round(pt.x);
+      const sy = Math.round(pt.y);
+      const isLit = pt.segmentIdx < visitedCount;
+      const outline = isLit ? '#6e5225' : '#6c6670';
+      const fill = isLit ? '#edd89a' : '#d7d1c5';
+      const top = isLit ? '#fff1c4' : '#ece7dc';
 
-    ctx.strokeStyle = '#1b2230';
-    ctx.lineWidth = 4.6;
-    ctx.lineCap = 'round';
-    ctx.beginPath();
-    ctx.moveTo(-3.5, -13);
-    ctx.lineTo(-3.5 - legSwing * 0.7, -2);
-    ctx.moveTo(3.5, -13);
-    ctx.lineTo(3.5 + legSwing * 0.7, -2);
-    ctx.stroke();
+      const w = stepIdx % 2 === 0 ? 5 : 4;
+      const h = 3;
+      ctx.fillStyle = outline;
+      ctx.fillRect(sx - Math.floor(w / 2) - 1, sy - 1, w + 2, h + 1);
+      ctx.fillStyle = fill;
+      ctx.fillRect(sx - Math.floor(w / 2), sy, w, h - 1);
+      ctx.fillStyle = top;
+      ctx.fillRect(sx - Math.floor(w / 2), sy - 1, w, 1);
+    }
+  }
 
-    ctx.fillStyle = '#12161f';
-    ctx.beginPath();
-    ctx.ellipse(-3.5 - legSwing * 0.7 + 1, -1, 4.2, 2.3, 0, 0, Math.PI * 2);
-    ctx.ellipse(3.5 + legSwing * 0.7 + 1, -1, 4.2, 2.3, 0, 0, Math.PI * 2);
-    ctx.fill();
+  // Месячный сундук с пиктограммой состояния и пиксельной табличкой
+  function drawCheckpoint(ctx, node, state, time) {
+    const x = Math.round(node.x);
+    const y = Math.round(node.y);
+    const { visited, hovered, isNext, hasVoice, photoCount, isReal } = state;
 
-    ctx.strokeStyle = '#141821';
-    ctx.lineWidth = 4.2;
-    ctx.beginPath();
-    ctx.moveTo(5, -24);
-    ctx.lineTo(7 + armSwing * 0.8, -15);
-    ctx.stroke();
+    // Тень под сундуком
+    drawPixelEllipse(ctx, x, y + 1, 9, 3, 'rgba(38, 42, 58, 0.34)');
 
-    const jacketGrad = ctx.createLinearGradient(-9, -28, 9, -11);
-    jacketGrad.addColorStop(0, '#2a303d');
-    jacketGrad.addColorStop(0.5, '#191d26');
-    jacketGrad.addColorStop(1, '#10131a');
-    ctx.fillStyle = jacketGrad;
-    drawRoundedRect(ctx, -9.5, -28, 19, 17, 6);
-    ctx.fill();
-
-    ctx.strokeStyle = 'rgba(255, 255, 255, 0.08)';
-    ctx.lineWidth = 1;
-    ctx.beginPath();
-    ctx.moveTo(-8.5, -22);
-    ctx.lineTo(8.5, -22);
-    ctx.moveTo(-8.5, -16.5);
-    ctx.lineTo(8.5, -16.5);
-    ctx.stroke();
-
-    ctx.fillStyle = '#171b24';
-    drawRoundedRect(ctx, -8.5, -31, 17, 6, 3);
-    ctx.fill();
-
-    if (person === 'ulyana') {
-      const scarfSway = Math.sin(time * 0.005 + walkPhase * 0.5) * 1.6;
-      ctx.fillStyle = '#7e8896';
-      drawRoundedRect(ctx, -8.5, -30, 17, 5.2, 2.5);
-      ctx.fill();
-      ctx.fillStyle = '#8b95a3';
-      drawRoundedRect(ctx, -6.5 + scarfSway * 0.3, -26, 4.8, 11, 1.5);
-      ctx.fill();
-      drawRoundedRect(ctx, 2.2 + scarfSway * 0.5, -26, 4.5, 9.5, 1.5);
-      ctx.fill();
-      ctx.strokeStyle = 'rgba(240, 246, 255, 0.72)';
-      ctx.lineWidth = 1;
-      ctx.beginPath();
-      ctx.moveTo(-6, -28); ctx.lineTo(6, -28);
-      ctx.moveTo(-4, -26); ctx.lineTo(-4 + scarfSway * 0.3, -16);
-      ctx.moveTo(4.2, -26); ctx.lineTo(4.2 + scarfSway * 0.5, -17);
-      ctx.stroke();
-      ctx.strokeStyle = 'rgba(38, 46, 60, 0.5)';
-      ctx.beginPath();
-      ctx.moveTo(-6.5, -21); ctx.lineTo(-1.8, -21);
-      ctx.moveTo(2.2, -21); ctx.lineTo(6.6, -21);
-      ctx.stroke();
+    if (isNext || hovered) {
+      drawDitherGlow(ctx, x, y - 5, 13, 6, 'rgba(255, 212, 92, 0.25)', 'rgba(255, 232, 135, 0.26)');
     }
 
-    ctx.strokeStyle = '#1d222e';
-    ctx.lineWidth = 4.4;
-    ctx.beginPath();
-    ctx.moveTo(-6, -24);
-    ctx.lineTo(-7.5 - armSwing * 0.8, -15);
-    ctx.stroke();
+    const lift = hovered ? -2 : (isNext && Math.sin(time * 0.006) > 0.35 ? -1 : 0);
+    const spriteName = visited ? 'chest_open' : (isNext ? 'chest_gold' : 'chest_closed');
+    drawStamp(ctx, spriteName, x, y + lift);
 
-    ctx.fillStyle = '#f2cbb7';
-    ctx.beginPath();
-    ctx.arc(-7.5 - armSwing * 0.8, -14.2, 2, 0, Math.PI * 2);
-    ctx.fill();
-
-    if (person === 'ulyana') {
-      ctx.fillStyle = '#73543d';
-      ctx.beginPath();
-      ctx.moveTo(-10, -41);
-      ctx.quadraticCurveTo(-11.5, -31, -9.5, -24);
-      ctx.lineTo(9.5, -24);
-      ctx.quadraticCurveTo(11.5, -31, 10, -41);
-      ctx.closePath();
-      ctx.fill();
+    // Прыгающая стрелочка над следующим непройденным месяцем
+    if (isNext) {
+      const ay = y - 16 + Math.round(Math.sin(time * 0.008) * 2);
+      ctx.fillStyle = '#18141c';
+      ctx.fillRect(x - 3, ay - 3, 7, 3);
+      ctx.fillRect(x - 2, ay, 5, 2);
+      ctx.fillRect(x - 1, ay + 2, 3, 2);
+      ctx.fillStyle = '#ffd44d';
+      ctx.fillRect(x - 2, ay - 2, 5, 2);
+      ctx.fillRect(x - 1, ay, 3, 2);
+      ctx.fillRect(x, ay + 2, 1, 1);
     }
 
-    const faceGrad = ctx.createRadialGradient(-2, -41, 2, 0, -39, 10.5);
-    faceGrad.addColorStop(0, '#ffe3d3');
-    faceGrad.addColorStop(1, '#ecc1ab');
-    ctx.fillStyle = faceGrad;
-    ctx.beginPath();
-    ctx.ellipse(0, -39, 9.2, 9.8, 0, 0, Math.PI * 2);
-    ctx.fill();
-
-    ctx.fillStyle = 'rgba(255, 128, 148, 0.34)';
-    ctx.beginPath();
-    ctx.ellipse(-4.6, -36.5, 2.3, 1.3, 0, 0, Math.PI * 2);
-    ctx.ellipse(4.8, -36.5, 2.3, 1.3, 0, 0, Math.PI * 2);
-    ctx.fill();
-
-    const eyeY = -39.2;
-    const eyeColor = person === 'ulyana' ? '#4a3222' : '#3a463d';
-    if (blink) {
-      ctx.strokeStyle = '#3c2a24';
-      ctx.lineWidth = 1.3;
-      ctx.beginPath();
-      ctx.moveTo(-4.8, eyeY); ctx.lineTo(-1.8, eyeY);
-      ctx.moveTo(2.0, eyeY); ctx.lineTo(5.0, eyeY);
-      ctx.stroke();
-    } else {
-      ctx.fillStyle = eyeColor;
-      ctx.beginPath();
-      ctx.arc(-3.2, eyeY, 1.5, 0, Math.PI * 2);
-      ctx.arc(3.5, eyeY, 1.5, 0, Math.PI * 2);
-      ctx.fill();
-      ctx.fillStyle = '#fff';
-      ctx.beginPath();
-      ctx.arc(-2.7, eyeY - 0.5, 0.55, 0, Math.PI * 2);
-      ctx.arc(4.0, eyeY - 0.5, 0.55, 0, Math.PI * 2);
-      ctx.fill();
+    // Крошечная бирюзовая пиксельная точка, если есть голосовое
+    if (hasVoice) {
+      ctx.fillStyle = '#18141c';
+      ctx.fillRect(x - 9, y - 13 + lift, 5, 5);
+      ctx.fillStyle = '#4be0dc';
+      ctx.fillRect(x - 8, y - 12 + lift, 3, 3);
     }
 
-    ctx.strokeStyle = '#9c5a52';
-    ctx.lineWidth = 1.2;
-    ctx.beginPath();
-    ctx.arc(0.3, -35.8, 2.4, 0.15 * Math.PI, 0.85 * Math.PI);
-    ctx.stroke();
-
-    if (person === 'zhenya') {
-      const hairGrad = ctx.createLinearGradient(-10, -51, 10, -39);
-      hairGrad.addColorStop(0, '#9a7554');
-      hairGrad.addColorStop(0.55, '#7e5c40');
-      hairGrad.addColorStop(1, '#5d422d');
-      ctx.fillStyle = hairGrad;
-
-      ctx.beginPath();
-      ctx.arc(0, -41.5, 10.2, Math.PI * 0.92, Math.PI * 2.08);
-      ctx.lineTo(10, -39);
-      ctx.lineTo(6.5, -42.5);
-      ctx.lineTo(4.2, -39.2);
-      ctx.lineTo(1.2, -42.6);
-      ctx.lineTo(-1.5, -39.0);
-      ctx.lineTo(-4.8, -42.2);
-      ctx.lineTo(-7.5, -39.4);
-      ctx.lineTo(-10.2, -41);
-      ctx.closePath();
-      ctx.fill();
-
-      ctx.beginPath();
-      ctx.ellipse(-2, -49.5, 6.2, 3.2, -0.15, 0, Math.PI * 2);
-      ctx.ellipse(3.5, -49.2, 5.2, 2.8, 0.2, 0, Math.PI * 2);
-      ctx.fill();
-    } else {
-      const hairGrad = ctx.createLinearGradient(-10, -50, 10, -28);
-      hairGrad.addColorStop(0, '#9c7758');
-      hairGrad.addColorStop(0.5, '#7f5d42');
-      hairGrad.addColorStop(1, '#634631');
-      ctx.fillStyle = hairGrad;
-
-      ctx.beginPath();
-      ctx.arc(0, -41.5, 10.2, Math.PI * 0.96, Math.PI * 2.04);
-      ctx.quadraticCurveTo(10.6, -33, 8.6, -24.5);
-      ctx.lineTo(6.0, -25.5);
-      ctx.quadraticCurveTo(7.4, -34, 5.2, -42.2);
-      ctx.quadraticCurveTo(0.8, -44.8, -0.4, -46.8);
-      ctx.quadraticCurveTo(-2.5, -44.2, -6.2, -42.0);
-      ctx.quadraticCurveTo(-7.6, -34, -6.2, -25.5);
-      ctx.lineTo(-9.0, -24.5);
-      ctx.quadraticCurveTo(-10.8, -33, -10.2, -41.5);
-      ctx.closePath();
-      ctx.fill();
+    // Маленькая галочка если пройдено, либо число реальных фоток
+    if (visited) {
+      ctx.fillStyle = '#18141c';
+      ctx.fillRect(x + 5, y - 13 + lift, 6, 6);
+      ctx.fillStyle = '#5cd664';
+      ctx.fillRect(x + 6, y - 12 + lift, 4, 4);
+      ctx.fillStyle = '#ffffff';
+      ctx.fillRect(x + 6, y - 10 + lift, 1, 1);
+      ctx.fillRect(x + 7, y - 9 + lift, 1, 1);
+      ctx.fillRect(x + 8, y - 10 + lift, 1, 1);
+      ctx.fillRect(x + 9, y - 11 + lift, 1, 1);
+    } else if (isReal && photoCount > 0) {
+      const label = photoCount > 99 ? '99' : String(photoCount);
+      ctx.font = 'bold 8px monospace';
+      const tw = Math.max(9, Math.ceil(ctx.measureText(label).width) + 4);
+      ctx.fillStyle = '#18141c';
+      ctx.fillRect(x + 4, y - 16 + lift, tw + 2, 10);
+      ctx.fillStyle = '#ffcb3c';
+      ctx.fillRect(x + 5, y - 15 + lift, tw, 8);
+      ctx.fillStyle = '#18141c';
+      ctx.textAlign = 'center';
+      ctx.textBaseline = 'middle';
+      ctx.fillText(label, x + 5 + tw / 2, y - 10.5 + lift);
     }
 
-    const breathCycle = ((time * 0.001 + (person === 'ulyana' ? 2.1 : 0)) % 4.2);
-    if (breathCycle < 1.1) {
-      const bt = breathCycle / 1.1;
-      ctx.fillStyle = `rgba(240, 248, 255, ${(1 - bt) * 0.45})`;
-      ctx.beginPath();
-      ctx.arc(4 + bt * 7, -35 - bt * 5, 2.2 + bt * 3.5, 0, Math.PI * 2);
-      ctx.fill();
+    // Пиксельная подпись месяца прямо на снегу
+    drawLabelTag(ctx, node.shortName, x, y + 6, isNext ? '#ffcb3c' : (visited ? '#cfe8be' : '#f6eedb'));
+  }
+
+  function drawFinalGift(ctx, node, unlocked, hovered, time) {
+    const x = Math.round(node.x);
+    const y = Math.round(node.y);
+    drawPixelEllipse(ctx, x, y + 1, 12, 4, 'rgba(32, 30, 46, 0.38)');
+
+    const glowR = unlocked ? 22 + Math.round(Math.sin(time * 0.005) * 3) : 14;
+    drawDitherGlow(
+      ctx,
+      x,
+      y - 9,
+      glowR,
+      Math.round(glowR * 0.55),
+      unlocked ? 'rgba(255, 110, 145, 0.38)' : 'rgba(255, 224, 150, 0.2)',
+      unlocked ? 'rgba(255, 212, 110, 0.38)' : 'rgba(255, 232, 175, 0.16)'
+    );
+
+    const bounce = hovered ? -2 : (unlocked ? Math.round(Math.sin(time * 0.006) * 1.2) : 0);
+    drawStamp(ctx, 'gift_final', x, y + bounce);
+
+    if (unlocked) {
+      for (let i = 0; i < 4; i++) {
+        const ang = time * 0.003 + i * (Math.PI / 2);
+        const sx = Math.round(x + Math.cos(ang) * 15);
+        const sy = Math.round(y - 10 + Math.sin(ang) * 8);
+        ctx.fillStyle = i % 2 === 0 ? '#fff6bd' : '#ff98b3';
+        ctx.fillRect(sx, sy, 2, 2);
+      }
     }
 
-    ctx.restore();
+    drawLabelTag(ctx, unlocked ? 'ФИНАЛ' : 'ФИНАЛ', x, y + 7, unlocked ? '#ff6b86' : '#e6dac0', unlocked ? '#fff' : '#18141c');
+  }
 
-    const name = person === 'ulyana' ? 'Ульяна' : 'Женя';
-    ctx.font = '800 10.5px Nunito, sans-serif';
-    const nw = ctx.measureText(name).width + 12;
-    ctx.fillStyle = 'rgba(10, 20, 40, 0.78)';
-    drawRoundedRect(ctx, -nw / 2, -68 + bob, nw, 16, 8);
-    ctx.fill();
-    ctx.fillStyle = person === 'ulyana' ? '#ffd5e0' : '#d2e7ff';
+  function drawLabelTag(ctx, text, cx, topY, bg = '#f6eedb', fg = '#18141c') {
+    ctx.font = '8px "Press Start 2P", monospace';
     ctx.textAlign = 'center';
     ctx.textBaseline = 'middle';
-    ctx.fillText(name, 0, -59.5 + bob);
+    const w = Math.max(28, Math.ceil(ctx.measureText(text).width) + 6);
+    const h = 11;
+    const x = Math.round(cx - w / 2);
+    const y = Math.round(topY);
+    ctx.fillStyle = '#18141c';
+    ctx.fillRect(x - 1, y - 1, w + 2, h + 2);
+    ctx.fillStyle = bg;
+    ctx.fillRect(x, y, w, h);
+    ctx.fillStyle = fg;
+    ctx.fillText(text, Math.round(cx), y + 6);
+  }
 
-    ctx.restore();
+  // Персонажи (Женя и Ульяна) с живыми кадрами ходьбы, морганием, паром и именами
+  function drawCharacter(ctx, person, cx, bottomY, dir, walkFrame, isWalking, time, nameOffsetX = 0, nameOffsetY = 0) {
+    const x = Math.round(cx);
+    const y = Math.round(bottomY);
+    drawPixelEllipse(ctx, x, y + 1, 6, 2, 'rgba(30, 34, 52, 0.34)');
+
+    const seed = person === 'ulyana' ? 1400 : 0;
+    const isBlink = !isWalking && ((Math.floor(time + seed) % 3800) < 150);
+    const bob = isWalking ? 0 : (Math.sin(time * 0.004 + seed) > 0.65 ? -1 : 0);
+
+    let frame = `${person}_idle`;
+    if (isWalking) frame = walkFrame === 0 ? `${person}_walkA` : `${person}_walkB`;
+    else if (isBlink) frame = `${person}_blink`;
+
+    drawStamp(ctx, frame, x, y + bob, dir < 0);
+
+    // Пиксельный пар изо рта на морозе
+    const breath = ((time + seed * 1.4) % 4200) / 1000;
+    if (breath < 0.85) {
+      const bx = x + (dir < 0 ? -6 : 6) + Math.round(breath * (dir < 0 ? -3 : 3));
+      const by = y - 15 - Math.round(breath * 4);
+      ctx.fillStyle = breath < 0.45 ? 'rgba(255, 255, 255, 0.72)' : 'rgba(255, 255, 255, 0.35)';
+      ctx.fillRect(bx, by, 2, 2);
+    }
+
+    // Имя над головой (белый пиксель с тёмным контуром, как в видео!)
+    const name = person === 'ulyana' ? 'Ульяна' : 'Женя';
+    ctx.font = '8px "Press Start 2P", monospace';
+    ctx.textAlign = 'center';
+    ctx.textBaseline = 'bottom';
+    const nx = x + Math.round(nameOffsetX);
+    const ny = y - (person === 'ulyana' ? 25 : 26) + Math.round(nameOffsetY) + bob;
+    ctx.fillStyle = '#18141c';
+    ctx.fillText(name, nx - 1, ny);
+    ctx.fillText(name, nx + 1, ny);
+    ctx.fillText(name, nx, ny - 1);
+    ctx.fillText(name, nx, ny + 1);
+    ctx.fillStyle = '#fffdf6';
+    ctx.fillText(name, nx, ny);
+  }
+
+  // Белое пиксельное облачко реплики над парой (как в 00:07!)
+  function drawSpeechBubble(ctx, text, cx, bottomY, maxW) {
+    if (!text) return;
+    ctx.font = '8px "Press Start 2P", monospace';
+    const words = text.split(' ');
+    const lines = [];
+    let cur = '';
+    for (const w of words) {
+      const cand = cur ? `${cur} ${w}` : w;
+      if (ctx.measureText(cand).width > maxW - 12 && cur) {
+        lines.push(cur);
+        cur = w;
+      } else {
+        cur = cand;
+      }
+    }
+    if (cur) lines.push(cur);
+
+    const lineH = 11;
+    const textW = Math.max(...lines.map(l => ctx.measureText(l).width));
+    const bw = Math.min(maxW, Math.ceil(textW) + 12);
+    const bh = lines.length * lineH + 8;
+    const x = Math.round(Math.max(4, Math.min(ctx.canvas.width - bw - 4, cx - bw / 2)));
+    const y = Math.round(Math.max(4, bottomY - bh - 5));
+
+    // Пиксельный хвостик + тень
+    ctx.fillStyle = '#18141c';
+    ctx.fillRect(x - 1, y, bw + 2, bh);
+    ctx.fillRect(x, y - 1, bw, bh + 2);
+    ctx.fillStyle = '#fffdf6';
+    ctx.fillRect(x, y, bw, bh);
+
+    // Маленький указатель вниз к героям
+    const tx = Math.round(Math.max(x + 6, Math.min(x + bw - 8, cx)));
+    ctx.fillStyle = '#18141c';
+    ctx.fillRect(tx - 2, y + bh, 5, 3);
+    ctx.fillRect(tx - 1, y + bh + 3, 3, 2);
+    ctx.fillStyle = '#fffdf6';
+    ctx.fillRect(tx - 1, y + bh - 1, 3, 3);
+    ctx.fillRect(tx, y + bh + 2, 1, 1);
+
+    ctx.fillStyle = '#18141c';
+    ctx.textAlign = 'center';
+    ctx.textBaseline = 'middle';
+    lines.forEach((line, i) => {
+      ctx.fillText(line, Math.round(x + bw / 2), y + 4 + i * lineH + 5.5);
+    });
   }
 
   return {
+    drawStamp,
+    drawPixelEllipse,
+    drawDitherGlow,
     drawBackdrop,
-    drawCabin,
-    drawTree,
-    drawLamp,
-    drawSnowman,
-    drawSnowTrail,
+    drawIcePond,
+    drawStoneTrail,
     drawCheckpoint,
     drawFinalGift,
-    drawCharacter
+    drawCharacter,
+    drawSpeechBubble
   };
 })();
