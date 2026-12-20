@@ -1,0 +1,24 @@
+{
+  "name": "Наш 2026 • Для Ульяны",
+  "short_name": "Наш 2026",
+  "description": "Зимнее пиксельное путешествие по нашему 2026 году",
+  "start_url": "./index.html",
+  "scope": "./",
+  "display": "standalone",
+  "orientation": "any",
+  "background_color": "#181e30",
+  "theme_color": "#181e30",
+  "icons": [
+    {
+      "src": "apple-touch-icon.png",
+      "sizes": "180x180",
+      "type": "image/png"
+    },
+    {
+      "src": "icon-512.png",
+      "sizes": "512x512",
+      "type": "image/png",
+      "purpose": "any maskable"
+    }
+  ]
+}

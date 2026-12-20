@@ -71,12 +71,11 @@
   const bufCanvas = document.createElement('canvas');
   const bufCtx = bufCanvas.getContext('2d');
 
-  const hudPanel = document.getElementById('hud-panel');
-  const hudNames = document.getElementById('hud-names');
-  const hudCollapseBtn = document.getElementById('hud-collapse-btn');
-  const progressCountEl = document.getElementById('progress-count');
-  const progressBarFill = document.getElementById('progress-bar-fill');
-  const hudMonthsGrid = document.getElementById('hud-months-grid');
+  const pwaOverlay = document.getElementById('pwa-overlay');
+  const pwaStep1Text = document.getElementById('pwa-step1-text');
+  const pwaArrowHint = document.getElementById('pwa-arrow-hint');
+  const pwaSkipBtn = document.getElementById('pwa-skip-btn');
+  const roadProgressNum = document.getElementById('road-progress-num');
 
   const introOverlay = document.getElementById('intro-overlay');
   const introTitleEl = document.getElementById('intro-title');
@@ -179,7 +178,6 @@
 
   const bgAudio = document.getElementById('bg-audio');
 
-  hudNames.textContent = CONFIG.names || 'Ульяна и Женя';
   introTitleEl.textContent = CONFIG.introTitle || 'Для Ульяны';
   introSubEl.textContent = CONFIG.introSubtitle || 'От Жени • 12 месяцев рядом в одной маленькой игре';
   finalTitleEl.textContent = CONFIG.finalTitle || 'Спасибо за этот год';
@@ -242,6 +240,13 @@
   let activeBubble = typeof greet === 'string'
     ? { who: 'zhenya', text: greet, shown: 0, startTs: 0, holdMs: 0, lastBlipChar: 0 }
     : { who: greet.who || 'zhenya', text: greet.text || '', shown: 0, startTs: 0, holdMs: 0, lastBlipChar: 0 };
+  const ua = navigator.userAgent || '';
+  const isIOS = /iPhone|iPad|iPod/i.test(ua) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
+  const isIOSChrome = /CriOS/i.test(ua);
+  const isStandalone = window.navigator.standalone === true ||
+    (window.matchMedia && window.matchMedia('(display-mode: standalone)').matches);
+  const forcePwaPreview = URL_PARAMS.get('pwa') === '1';
+  let pwaActive = forcePwaPreview || (CONFIG.promptAddToHomeScreenOnIOS !== false && isIOS && !isStandalone);
   let introActive = CONFIG.showIntroEnvelope !== false;
   let hoveredProp = null;
   let lastBannerZone = -1;
@@ -319,7 +324,7 @@
     }
 
     function tone(freq, type, dur, vol, delay = 0, slideTo = null) {
-      if (!enabled || introActive) return;
+      if (!enabled || introActive || pwaActive) return;
       const ac = getAudioCtx();
       if (!ac) return;
       const t0 = ac.currentTime + delay;
@@ -358,7 +363,7 @@
     }
 
     function stepSnow() {
-      if (!enabled || introActive) return;
+      if (!enabled || introActive || pwaActive) return;
       const ac = getAudioCtx();
       if (!ac) return;
       const len = Math.floor(ac.sampleRate * 0.035);
@@ -382,7 +387,7 @@
     }
 
     function voiceBlip(who) {
-      if (!enabled || introActive) return;
+      if (!enabled || introActive || pwaActive) return;
       const now = performance.now();
       if (now - lastBlipTs < 52) return;
       lastBlipTs = now;
@@ -691,6 +696,31 @@
     triggerZoneBanner(Math.max(0, currentNodeIdx));
   }
 
+  function dismissPwaPrompt() {
+    if (!pwaActive) return;
+    pwaActive = false;
+    pwaOverlay.classList.add('is-closing');
+    setTimeout(() => pwaOverlay.classList.add('hidden'), 360);
+    if (introActive) {
+      introOverlay.classList.remove('hidden');
+    } else {
+      const g = CONFIG.greetingBubble || { who: 'zhenya', text: 'Уль, пошли? Я тут наш 2026 собрал!' };
+      showBubble(g.who || 'zhenya', typeof g === 'string' ? g : g.text, 0);
+      lastActionTs = performance.now();
+      triggerZoneBanner(Math.max(0, currentNodeIdx));
+    }
+  }
+
+  if (pwaActive) {
+    if (isIOSChrome) {
+      pwaStep1Text.innerHTML = 'Нажми кнопку <strong>«Поделиться»</strong> в правом верхнем углу экрана';
+      pwaArrowHint.classList.add('hidden');
+    }
+    pwaOverlay.classList.remove('hidden');
+    introOverlay.classList.add('hidden');
+    pwaSkipBtn.addEventListener('click', dismissPwaPrompt);
+  }
+
   if (introActive) {
     introOpenBtn.addEventListener('click', () => dismissIntro(true));
     introMuteBtn.addEventListener('click', () => dismissIntro(false));
@@ -716,7 +746,7 @@
   ];
 
   function triggerZoneBanner(idx) {
-    if (introActive || idx < 0 || idx >= ZONE_META.length || idx === lastBannerZone) return;
+    if (introActive || pwaActive || idx < 0 || idx >= ZONE_META.length || idx === lastBannerZone) return;
     lastBannerZone = idx;
     const z = ZONE_META[idx];
     zoneBannerIcon.textContent = z.icon;
@@ -729,17 +759,7 @@
 
   finalMusicBtn.addEventListener('click', () => BgMusic.toggle());
 
-  let hudCollapsed = window.innerWidth < 680;
-  function applyHudCollapse() {
-    hudPanel.classList.toggle('is-collapsed', hudCollapsed);
-    hudCollapseBtn.textContent = hudCollapsed ? '▼' : '▲';
-    hudCollapseBtn.setAttribute('aria-expanded', String(!hudCollapsed));
-  }
-  hudCollapseBtn.addEventListener('click', () => {
-    hudCollapsed = !hudCollapsed;
-    applyHudCollapse();
-  });
-  applyHudCollapse();
+
 
   function getNextUnvisited() {
     for (let i = 0; i < 12; i++) {
@@ -782,25 +802,8 @@
   }
 
   function renderHudGrid() {
-    progressCountEl.textContent = `${visited.size}/12`;
-    progressBarFill.style.width = `${Math.round((visited.size / 12) * 100)}%`;
-
     const nextIdx = getNextUnvisited();
-    hudMonthsGrid.innerHTML = '';
-    MONTHS.forEach((m, idx) => {
-      const btn = document.createElement('button');
-      const b = mediaStore ? mediaStore.months[m.id] : null;
-      const hasVoice = Boolean(b && b.voice && b.voice.url);
-      const locked = STRICT_ORDER && !visited.has(idx) && idx !== nextIdx;
-
-      btn.className = 'hud-m-btn' +
-        (visited.has(idx) ? ' is-visited' : (idx === nextIdx ? ' is-next' : (locked ? ' is-locked' : ''))) +
-        (hasVoice ? ' is-voice' : '');
-      btn.textContent = m.shortName;
-      btn.title = locked ? `${m.name} (сначала открой ${MONTHS[nextIdx].name})` : m.name;
-      btn.addEventListener('click', () => requestWalkToNode(idx));
-      hudMonthsGrid.appendChild(btn);
-    });
+    roadProgressNum.textContent = `${visited.size}/12`;
 
     roadMiniDots.innerHTML = '';
     for (let i = 0; i < 12; i++) {
@@ -809,10 +812,14 @@
         (visited.has(i) ? ' is-visited' : '') +
         (i === nextIdx ? ' is-next' : '') +
         (i === BDAY_MONTH - 1 ? ' is-bday' : '');
+      dot.title = MONTHS[i].name;
+      dot.addEventListener('click', () => requestWalkToNode(i));
       roadMiniDots.appendChild(dot);
     }
     const fDot = document.createElement('span');
     fDot.className = 'road-dot is-final' + (visited.size >= 12 ? ' is-unlocked' : '');
+    fDot.title = 'Финал';
+    fDot.addEventListener('click', () => requestWalkToNode(12));
     roadMiniDots.appendChild(fDot);
 
     updateCtaButton();
@@ -1703,6 +1710,7 @@
       if (e.key === 'Escape') closeMonthModal();
       return;
     }
+    if (pwaActive) { if (e.key === 'Escape') dismissPwaPrompt(); return; }
     if (introActive) { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); dismissIntro(true); } return; }
     if ((e.key === ' ' || e.key === 'Enter' || e.key === 'ArrowRight') && pendingNodeIdx === null) {
       e.preventDefault();
@@ -2074,10 +2082,7 @@
     if (idx < 0 || idx >= nodes.length) return;
     lastActionTs = performance.now();
 
-    if (isMobile && !hudCollapsed) {
-      hudCollapsed = true;
-      applyHudCollapse();
-    }
+
 
     if (!isNodeUnlocked(idx)) {
       if (idx === 12) {
@@ -2713,7 +2718,7 @@
       }
     }
 
-    if (!introActive && activeBubble && activeBubble.text) {
+    if (!introActive && !pwaActive && activeBubble && activeBubble.text) {
       if (!activeBubble.startTs) activeBubble.startTs = time;
       const elapsedSec = Math.max(0, (time - activeBubble.startTs) / 1000);
       const totalChars = activeBubble.text.length;

@@ -10,6 +10,10 @@ window.SITE_CONFIG = {
   year: 2026,
   names: 'Ульяна и Женя',
 
+  // Подсказка на iPhone «Добавь на экран Домой», чтобы открывалось без адресной строки как приложение
+  // (можно проверить даже на компе, дописав ?pwa=1 к ссылке)
+  promptAddToHomeScreenOnIOS: true,
+
   // Стартовый конверт-заставка
   showIntroEnvelope: true,
   introTitle: 'Для Ульяны',
