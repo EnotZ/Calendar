@@ -3,18 +3,57 @@
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
-  <title>Наш 2026 • Ульяна и Женя</title>
+  <title>Для Ульяны • Наш 2026</title>
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=Caveat:wght@500;600;700&family=Press+Start+2P&family=Tiny5&display=swap" rel="stylesheet">
-  <link rel="stylesheet" href="style.css?v=4">
+  <link rel="stylesheet" href="style.css?v=5">
 </head>
 <body>
   <main id="game-screen" class="game-screen">
-    <canvas id="map-canvas" aria-label="Пиксельная зимняя дорога 2026"></canvas>
+    <canvas id="map-canvas" aria-label="Пиксельная дорога нашего 2026 года"></canvas>
+
+    <!-- Стартовый экран-конверт «Для Ульяны» -->
+    <div id="intro-overlay" class="intro-overlay" aria-modal="true" role="dialog">
+      <div class="envelope-stage">
+        <div id="intro-envelope" class="px-envelope">
+          <span class="corner-stud tl" aria-hidden="true"></span>
+          <span class="corner-stud tr" aria-hidden="true"></span>
+          <span class="corner-stud bl" aria-hidden="true"></span>
+          <span class="corner-stud br" aria-hidden="true"></span>
+
+          <div class="envelope-flap" aria-hidden="true"></div>
+          <div class="envelope-seal" aria-hidden="true">♥</div>
+
+          <div class="envelope-body">
+            <div class="env-kicker">НОВОГОДНИЙ ПОДАРОК • 2026</div>
+            <h1 id="intro-title">Для Ульяны</h1>
+            <p id="intro-sub" class="env-sub">От Жени • 12 месяцев рядом в одной маленькой игре</p>
+
+            <div class="env-actions">
+              <button id="intro-open-btn" class="arcade-btn intro-cta">
+                <span aria-hidden="true">♥</span>
+                <span>ОТКРЫТЬ ПОДАРОК</span>
+              </button>
+              <button id="intro-mute-btn" class="env-quiet-btn">открыть без музыки</button>
+            </div>
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <!-- Баннер локации/сезона сверху по центру -->
+    <div id="zone-banner" class="zone-banner" aria-live="polite">
+      <span id="zone-banner-icon" class="zone-icon">❄</span>
+      <span id="zone-banner-text">ЯНВАРЬ • НАЧАЛО ГОДА</span>
+    </div>
 
     <!-- Верхний левый RPG HUD-блок -->
     <aside id="hud-panel" class="hud-card" aria-label="Прогресс года">
+      <span class="corner-stud tl sm" aria-hidden="true"></span>
+      <span class="corner-stud tr sm" aria-hidden="true"></span>
+      <span class="corner-stud bl sm" aria-hidden="true"></span>
+      <span class="corner-stud br sm" aria-hidden="true"></span>
       <div class="hud-card-head">
         <span class="hud-heart" aria-hidden="true"></span>
         <span id="hud-names" class="hud-names">Ульяна и Женя</span>
@@ -37,27 +76,31 @@
       <button id="music-btn" class="px-icon-btn" aria-pressed="false" title="Фоновая музыка">
         <span class="icon-note" aria-hidden="true">♫</span>
       </button>
-      <label class="px-icon-btn" title="Проверить свою папку с фотками">
+      <button id="sfx-btn" class="px-icon-btn is-sfx-on" aria-pressed="true" title="Звуки игры (шаги, сундуки, пасхалки)">
+        <span id="sfx-btn-icon" aria-hidden="true">♪</span>
+      </button>
+      <label id="dev-folder-btn" class="px-icon-btn dev-only" title="Проверить свою папку с фотками">
         <span aria-hidden="true">📂</span>
         <input type="file" id="local-folder" webkitdirectory multiple hidden>
       </label>
-      <button id="export-manifest-btn" class="px-icon-btn accent hidden" title="Скачать media.json">
+      <button id="export-manifest-btn" class="px-icon-btn accent dev-only hidden" title="Скачать media.json">
         <span aria-hidden="true">⬇</span>
       </button>
-      <button id="reset-btn" class="px-icon-btn" title="Сбросить прогресс" aria-label="Сбросить прогресс">
+      <button id="reset-btn" class="px-icon-btn dev-only" title="Сбросить прогресс" aria-label="Сбросить прогресс">
         <span aria-hidden="true">↺</span>
       </button>
     </nav>
 
-    <!-- Нижняя аркадная кнопка + статус -->
+    <!-- Нижняя панель: мини-карта пути + аркадная кнопка -->
     <div class="hud-bottom">
+      <div id="road-mini-dots" class="road-mini-dots" aria-hidden="true"></div>
       <button id="cta-btn" class="arcade-btn">
         <span id="cta-icon" aria-hidden="true">▶</span>
         <span id="cta-text">В ПУТЬ! ЯНВАРЬ</span>
       </button>
-      <div class="hud-meta-line">
+      <div id="hud-meta-line" class="hud-meta-line dev-only">
         <span id="repo-status" class="status-chip">загрузка...</span>
-        <span class="kbd-hint">[SPACE] вперёд • тяни карту</span>
+        <span class="kbd-hint">[SPACE] вперёд • тяни карту • тыкай пасхалки</span>
       </div>
     </div>
   </main>
@@ -66,7 +109,9 @@
   <div id="month-modal" class="modal hidden" aria-hidden="true">
     <div class="calendar-notebook">
       <div class="spiral-rings" aria-hidden="true"></div>
-      <div class="notebook-page">
+      <div id="notebook-page" class="notebook-page">
+        <span class="corner-stud bl" aria-hidden="true"></span>
+        <span class="corner-stud br" aria-hidden="true"></span>
         <button id="close-month" class="px-close-btn" aria-label="Закрыть календарь">X</button>
 
         <header class="cal-head">
@@ -87,7 +132,7 @@
           <audio id="voice-audio" preload="metadata"></audio>
         </div>
 
-        <div id="voice-empty-hint" class="voice-empty-note hidden">
+        <div id="voice-empty-hint" class="voice-empty-note dev-only hidden">
           Залей голосовое в <code id="voice-folder-hint">audio/01.mp3</code> (mp3 / m4a / ogg / wav)
         </div>
 
@@ -99,10 +144,10 @@
           <div id="calendar-grid" class="cal-grid"></div>
         </div>
 
-        <div id="month-demo-bar" class="cal-notice demo hidden">
+        <div id="month-demo-bar" class="cal-notice demo dev-only hidden">
           Демо-карточки. Залей свои фото в <code id="month-demo-folder">photos/01/</code>, они заменятся сами.
         </div>
-        <div id="month-empty-bar" class="cal-notice hidden">
+        <div id="month-empty-bar" class="cal-notice dev-only hidden">
           Пока пусто. Кинь фото в <code id="month-folder-hint">photos/01/</code>
         </div>
 
@@ -126,10 +171,10 @@
         <div><strong id="lock-voices-count">0</strong><span>ГОЛОС</span></div>
         <div><strong id="lock-months-count">0/12</strong><span>МЕС</span></div>
       </div>
-      <div id="lock-bg-status" class="px-dialog-note"></div>
+      <div id="lock-bg-status" class="px-dialog-note dev-only"></div>
       <div class="px-dialog-btns">
         <button id="lock-continue-btn" class="arcade-btn compact full">ИДТИ ДАЛЬШЕ</button>
-        <button id="lock-open-anyway-btn" class="px-ghost-btn full">ОТКРЫТЬ ФИНАЛ (ПРЕВЬЮ)</button>
+        <button id="lock-open-anyway-btn" class="px-ghost-btn dev-only full">ОТКРЫТЬ ФИНАЛ (ПРЕВЬЮ)</button>
       </div>
     </div>
   </div>
@@ -143,7 +188,7 @@
       <header class="final-head">
         <h2 id="final-title">Спасибо тебе за этот год</h2>
         <p id="final-subtitle">Для Ульяны от Жени • 2026</p>
-        <p id="final-demo-note" class="final-demo-chip hidden">ДЕМО-РЕЖИМ • ЗАКИНЬ СВОИ ФОТО В photos/01..12</p>
+        <p id="final-demo-note" class="final-demo-chip dev-only hidden">ДЕМО-РЕЖИМ • ЗАКИНЬ СВОИ ФОТО В photos/01..12</p>
       </header>
 
       <div id="heart-stage" class="heart-stage">
@@ -166,16 +211,22 @@
     </div>
   </div>
 
-  <!-- Бумажный полароид на жёлтом скотче -->
+  <!-- Бумажный полароид на скотче + особый праздничный режим на 15 мая -->
   <div id="polaroid-modal" class="modal polaroid-backdrop hidden" aria-hidden="true">
+    <canvas id="polaroid-fx-canvas" class="polaroid-fx-canvas hidden"></canvas>
     <div id="polaroid-card" class="polaroid-shell">
       <div class="masking-tape" aria-hidden="true"></div>
+      <div id="pol-bday-ribbon" class="pol-bday-ribbon hidden">♥ 15 МАЯ • С ДНЁМ РОЖДЕНИЯ, УЛЬЯНА ♥</div>
       <button id="close-polaroid" class="px-close-btn polaroid-x" aria-label="Закрыть фото">X</button>
 
       <div class="polaroid-sheet">
         <div class="polaroid-grid">
           <div class="polaroid-left">
             <div id="pol-frame" class="polaroid-frame">
+              <span class="photo-corner tl" aria-hidden="true"></span>
+              <span class="photo-corner tr" aria-hidden="true"></span>
+              <span class="photo-corner bl" aria-hidden="true"></span>
+              <span class="photo-corner br" aria-hidden="true"></span>
               <img id="pol-img" alt="Момент 2026">
               <video id="pol-video" controls playsinline preload="metadata" class="hidden"></video>
               <button id="pol-prev" class="pol-arrow prev hidden" aria-label="Предыдущий кадр">◄</button>
@@ -188,11 +239,12 @@
           <div class="polaroid-right">
             <p id="pol-caption" class="pol-hand-caption"></p>
             <p id="pol-date-line" class="pol-hand-date"></p>
+            <p id="pol-bday-note" class="pol-bday-note hidden"></p>
             <div class="pol-doodle-row">
-              <span id="pol-demo-tag" class="pol-demo-chip hidden">ДЕМО</span>
+              <span id="pol-demo-tag" class="pol-demo-chip dev-only hidden">ДЕМО</span>
               <span id="pol-doodle" class="pol-doodle" aria-hidden="true">♥</span>
             </div>
-            <span id="pol-file-hint" class="pol-file-hint"></span>
+            <span id="pol-file-hint" class="pol-file-hint dev-only"></span>
           </div>
         </div>
       </div>
@@ -217,9 +269,9 @@
   <div id="toast" class="px-toast hidden" role="status" aria-live="polite"></div>
 
   <audio id="bg-audio" loop preload="metadata"></audio>
-  <script src="config.js?v=4"></script>
-  <script src="sprites.js?v=4"></script>
-  <script src="media.js?v=4"></script>
-  <script src="app.js?v=4"></script>
+  <script src="config.js?v=5"></script>
+  <script src="sprites.js?v=5"></script>
+  <script src="media.js?v=5"></script>
+  <script src="app.js?v=5"></script>
 </body>
 </html>

@@ -24,6 +24,11 @@
     captions: {}
   };
   const YEAR = CONFIG.year || 2026;
+  const URL_PARAMS = new URLSearchParams(window.location.search || '');
+  const GIFT_MODE = Boolean(CONFIG.giftMode) && URL_PARAMS.get('dev') !== '1';
+  if (GIFT_MODE) document.body.classList.add('gift-mode');
+  const BDAY_MONTH = CONFIG.birthdayMonth || 5;
+  const BDAY_DAY = CONFIG.birthdayDay || 15;
   const STRICT_ORDER = CONFIG.strictOrder !== false;
   const BG_VOL = typeof CONFIG.bgMusicVolume === 'number' ? Math.max(0.05, Math.min(1, CONFIG.bgMusicVolume)) : 0.42;
   const BG_DUCK_VOL = typeof CONFIG.bgMusicDuckVolume === 'number' ? Math.max(0, Math.min(BG_VOL, CONFIG.bgMusicDuckVolume)) : 0.08;
@@ -73,7 +78,21 @@
   const progressBarFill = document.getElementById('progress-bar-fill');
   const hudMonthsGrid = document.getElementById('hud-months-grid');
 
+  const introOverlay = document.getElementById('intro-overlay');
+  const introTitleEl = document.getElementById('intro-title');
+  const introSubEl = document.getElementById('intro-sub');
+  const introOpenBtn = document.getElementById('intro-open-btn');
+  const introMuteBtn = document.getElementById('intro-mute-btn');
+
+  const zoneBanner = document.getElementById('zone-banner');
+  const zoneBannerIcon = document.getElementById('zone-banner-icon');
+  const zoneBannerText = document.getElementById('zone-banner-text');
+  const roadMiniDots = document.getElementById('road-mini-dots');
+  const notebookPage = document.getElementById('notebook-page');
+
   const musicBtn = document.getElementById('music-btn');
+  const sfxBtn = document.getElementById('sfx-btn');
+  const sfxBtnIcon = document.getElementById('sfx-btn-icon');
   const localFolderInput = document.getElementById('local-folder');
   const exportManifestBtn = document.getElementById('export-manifest-btn');
   const resetBtn = document.getElementById('reset-btn');
@@ -119,6 +138,10 @@
   const polDemoTag = document.getElementById('pol-demo-tag');
   const polDoodle = document.getElementById('pol-doodle');
   const polFileHint = document.getElementById('pol-file-hint');
+  const polBdayRibbon = document.getElementById('pol-bday-ribbon');
+  const polBdayNote = document.getElementById('pol-bday-note');
+  const polaroidFxCanvas = document.getElementById('polaroid-fx-canvas');
+  const polaroidFxCtx = polaroidFxCanvas.getContext('2d');
 
   const finalLockModal = document.getElementById('final-lock-modal');
   const closeFinalLockBtn = document.getElementById('close-final-lock');
@@ -157,6 +180,8 @@
   const bgAudio = document.getElementById('bg-audio');
 
   hudNames.textContent = CONFIG.names || 'Ульяна и Женя';
+  introTitleEl.textContent = CONFIG.introTitle || 'Для Ульяны';
+  introSubEl.textContent = CONFIG.introSubtitle || 'От Жени • 12 месяцев рядом в одной маленькой игре';
   finalTitleEl.textContent = CONFIG.finalTitle || 'Спасибо за этот год';
   finalSubtitleEl.textContent = CONFIG.finalSubtitle || `${CONFIG.names || 'Ульяна и Женя'} • ${YEAR}`;
   heartCenterMain.textContent = CONFIG.finalCenterText || '12 месяцев рядом';
@@ -215,8 +240,12 @@
 
   const greet = CONFIG.greetingBubble || { who: 'zhenya', text: 'Уль, пошли? Я тут наш 2026 собрал!' };
   let activeBubble = typeof greet === 'string'
-    ? { who: 'zhenya', text: greet, until: 0 }
-    : { who: greet.who || 'zhenya', text: greet.text || '', until: 0 };
+    ? { who: 'zhenya', text: greet, shown: 0, startTs: 0, holdMs: 0, lastBlipChar: 0 }
+    : { who: greet.who || 'zhenya', text: greet.text || '', shown: 0, startTs: 0, holdMs: 0, lastBlipChar: 0 };
+  let introActive = CONFIG.showIntroEnvelope !== false;
+  let hoveredProp = null;
+  let lastBannerZone = -1;
+  let zoneBannerTimer = null;
   let walkScript = [];
   let walkScriptShown = new Set();
   let lastActionTs = performance.now();
@@ -266,6 +295,166 @@
       return null;
     }
   }
+
+  // Уютные 8-битные звуки (Web Audio SFX)
+  const Sfx = (() => {
+    let enabled = CONFIG.sfxEnabled !== false;
+    let lastBlipTs = 0;
+
+    function updateBtn() {
+      sfxBtn.classList.toggle('is-sfx-on', enabled);
+      sfxBtn.setAttribute('aria-pressed', String(enabled));
+      sfxBtnIcon.textContent = enabled ? '♪' : '✕';
+    }
+
+    function tone(freq, type, dur, vol, delay = 0, slideTo = null) {
+      if (!enabled || introActive) return;
+      const ac = getAudioCtx();
+      if (!ac) return;
+      const t0 = ac.currentTime + delay;
+      const osc = ac.createOscillator();
+      const g = ac.createGain();
+      osc.type = type;
+      osc.frequency.setValueAtTime(freq, t0);
+      if (slideTo) osc.frequency.exponentialRampToValueAtTime(slideTo, t0 + dur);
+      g.gain.setValueAtTime(0.0001, t0);
+      g.gain.exponentialRampToValueAtTime(vol, t0 + 0.012);
+      g.gain.exponentialRampToValueAtTime(0.0006, t0 + dur);
+      osc.connect(g);
+      g.connect(ac.destination);
+      osc.start(t0);
+      osc.stop(t0 + dur + 0.02);
+    }
+
+    function openEnvelope() {
+      if (!enabled) return;
+      const ac = getAudioCtx();
+      if (!ac) return;
+      [392.0, 493.88, 587.33, 783.99].forEach((f, i) => {
+        const t0 = ac.currentTime + i * 0.065;
+        const osc = ac.createOscillator();
+        const g = ac.createGain();
+        osc.type = 'triangle';
+        osc.frequency.setValueAtTime(f, t0);
+        g.gain.setValueAtTime(0.0001, t0);
+        g.gain.exponentialRampToValueAtTime(0.065, t0 + 0.015);
+        g.gain.exponentialRampToValueAtTime(0.0006, t0 + 0.36);
+        osc.connect(g);
+        g.connect(ac.destination);
+        osc.start(t0);
+        osc.stop(t0 + 0.38);
+      });
+    }
+
+    function stepSnow() {
+      if (!enabled || introActive) return;
+      const ac = getAudioCtx();
+      if (!ac) return;
+      const len = Math.floor(ac.sampleRate * 0.035);
+      const buf = ac.createBuffer(1, len, ac.sampleRate);
+      const data = buf.getChannelData(0);
+      for (let i = 0; i < len; i++) {
+        data[i] = (Math.random() * 2 - 1) * (1 - i / len);
+      }
+      const src = ac.createBufferSource();
+      src.buffer = buf;
+      const flt = ac.createBiquadFilter();
+      flt.type = 'bandpass';
+      flt.frequency.value = 1100 + Math.random() * 500;
+      flt.Q.value = 1.4;
+      const g = ac.createGain();
+      g.gain.value = 0.032;
+      src.connect(flt);
+      flt.connect(g);
+      g.connect(ac.destination);
+      src.start();
+    }
+
+    function voiceBlip(who) {
+      if (!enabled || introActive) return;
+      const now = performance.now();
+      if (now - lastBlipTs < 52) return;
+      lastBlipTs = now;
+      const base = who === 'ulyana' ? 430 : 275;
+      const freq = base + (Math.random() - 0.5) * 60;
+      tone(freq, 'triangle', 0.045, 0.028);
+    }
+
+    function chestOpen() {
+      [523.25, 659.25, 783.99, 1046.5].forEach((f, i) => tone(f, 'triangle', 0.22, 0.055, i * 0.055));
+    }
+
+    function polaroidSnap() {
+      tone(680, 'triangle', 0.04, 0.045, 0, 260);
+      tone(980, 'sine', 0.06, 0.03, 0.03);
+    }
+
+    function birthdayChime() {
+      const notes = [523.25, 523.25, 587.33, 523.25, 698.46, 659.25];
+      const times = [0, 0.14, 0.28, 0.46, 0.64, 0.84];
+      notes.forEach((f, i) => tone(f, 'triangle', 0.34, 0.06, times[i]));
+    }
+
+    function catMeow() {
+      tone(620, 'triangle', 0.14, 0.055, 0, 860);
+      tone(840, 'triangle', 0.22, 0.05, 0.12, 480);
+    }
+
+    function boing() {
+      tone(220, 'sine', 0.22, 0.06, 0, 520);
+    }
+
+    function bell() {
+      tone(880, 'sine', 0.26, 0.05, 0);
+      tone(1318.5, 'sine', 0.32, 0.045, 0.07);
+    }
+
+    function firePop() {
+      tone(190, 'triangle', 0.08, 0.055, 0, 420);
+      tone(320, 'sine', 0.11, 0.035, 0.06, 150);
+    }
+
+    function spook() {
+      tone(440, 'triangle', 0.14, 0.05, 0, 311);
+      tone(311, 'triangle', 0.22, 0.045, 0.11, 240);
+    }
+
+    function twinkle() {
+      [783.99, 987.77, 1174.66, 1567.98].forEach((f, i) => tone(f, 'sine', 0.22, 0.042, i * 0.05));
+    }
+
+    function lockedBump() {
+      tone(180, 'square', 0.07, 0.028, 0, 140);
+      tone(145, 'square', 0.08, 0.024, 0.08, 120);
+    }
+
+    function toggle() {
+      enabled = !enabled;
+      updateBtn();
+      if (enabled) bell();
+      showToast(enabled ? 'Звуки игры включены' : 'Звуки игры выключены');
+    }
+
+    updateBtn();
+    return {
+      toggle,
+      openEnvelope,
+      stepSnow,
+      voiceBlip,
+      chestOpen,
+      polaroidSnap,
+      birthdayChime,
+      catMeow,
+      boing,
+      bell,
+      firePop,
+      spook,
+      twinkle,
+      lockedBump
+    };
+  })();
+
+  sfxBtn.addEventListener('click', () => Sfx.toggle());
 
   // Фоновая музыка с автоприглушением
   const BgMusic = (() => {
@@ -460,7 +649,7 @@
     }
 
     updateUi();
-    return { toggle, attachSource, setDucked, autoStartIfAllowed };
+    return { toggle, start, attachSource, setDucked, autoStartIfAllowed };
   })();
 
   function syncDucking() {
@@ -470,6 +659,57 @@
   }
 
   musicBtn.addEventListener('click', () => BgMusic.toggle());
+  // Стартовый конверт «Для Ульяны»
+  function dismissIntro(withMusic) {
+    if (!introActive) return;
+    introActive = false;
+    Sfx.openEnvelope();
+    if (withMusic) BgMusic.start(false);
+    introOverlay.classList.add('is-opening');
+    setTimeout(() => introOverlay.classList.add('hidden'), 560);
+
+    const g = CONFIG.greetingBubble || { who: 'zhenya', text: 'Уль, пошли? Я тут наш 2026 собрал!' };
+    showBubble(g.who || 'zhenya', typeof g === 'string' ? g : g.text, 0);
+    lastActionTs = performance.now();
+    triggerZoneBanner(Math.max(0, currentNodeIdx));
+  }
+
+  if (introActive) {
+    introOpenBtn.addEventListener('click', () => dismissIntro(true));
+    introMuteBtn.addEventListener('click', () => dismissIntro(false));
+  } else {
+    introOverlay.classList.add('hidden');
+  }
+
+  // Баннер смены месяца/сезона
+  const ZONE_META = [
+    { icon: '❄', label: 'ЯНВАРЬ • НАЧАЛО ГОДА' },
+    { icon: '♥', label: 'ФЕВРАЛЬ • 14 ФЕВРАЛЯ' },
+    { icon: '❄', label: 'МАРТ • ПЕРВАЯ ВЕСНА' },
+    { icon: '💧', label: 'АПРЕЛЬ • ЛЕДЯНОЙ МОСТИК' },
+    { icon: '🎂', label: 'МАЙ • ДЕНЬ РОЖДЕНИЯ УЛЬЯНЫ ♥', bday: true },
+    { icon: '☀', label: 'ИЮНЬ • НАЧАЛО ЛЕТА' },
+    { icon: '🔥', label: 'ИЮЛЬ • ВЕЧЕР У КОСТРА' },
+    { icon: '🐾', label: 'АВГУСТ • ТЁПЛЫЕ ЗАКАТЫ' },
+    { icon: '🍁', label: 'СЕНТЯБРЬ • ЗОЛОТАЯ ОСЕНЬ' },
+    { icon: '🎃', label: 'ОКТЯБРЬ • УЮТ И ЧАЙ' },
+    { icon: '❄', label: 'НОЯБРЬ • ОБНИМАШКИ В МОРОЗ' },
+    { icon: '🎄', label: 'ДЕКАБРЬ • ОГНИ ГИРЛЯНД' },
+    { icon: '🎁', label: 'ФИНАЛ • ГЛАВНЫЙ ПОДАРОК' }
+  ];
+
+  function triggerZoneBanner(idx) {
+    if (introActive || idx < 0 || idx >= ZONE_META.length || idx === lastBannerZone) return;
+    lastBannerZone = idx;
+    const z = ZONE_META[idx];
+    zoneBannerIcon.textContent = z.icon;
+    zoneBannerText.textContent = z.label;
+    zoneBanner.classList.toggle('is-birthday', Boolean(z.bday));
+    zoneBanner.classList.add('is-visible');
+    if (zoneBannerTimer) clearTimeout(zoneBannerTimer);
+    zoneBannerTimer = setTimeout(() => zoneBanner.classList.remove('is-visible'), 2500);
+  }
+
   finalMusicBtn.addEventListener('click', () => BgMusic.toggle());
 
   let hudCollapsed = window.innerWidth < 680;
@@ -545,6 +785,19 @@
       btn.addEventListener('click', () => requestWalkToNode(idx));
       hudMonthsGrid.appendChild(btn);
     });
+
+    roadMiniDots.innerHTML = '';
+    for (let i = 0; i < 12; i++) {
+      const dot = document.createElement('span');
+      dot.className = 'road-dot' +
+        (visited.has(i) ? ' is-visited' : '') +
+        (i === nextIdx ? ' is-next' : '') +
+        (i === BDAY_MONTH - 1 ? ' is-bday' : '');
+      roadMiniDots.appendChild(dot);
+    }
+    const fDot = document.createElement('span');
+    fDot.className = 'road-dot is-final' + (visited.size >= 12 ? ' is-unlocked' : '');
+    roadMiniDots.appendChild(fDot);
 
     updateCtaButton();
   }
@@ -750,6 +1003,7 @@
     markMonthVisited(idx);
 
     monthTitle.textContent = `${info.name.toUpperCase()} ${YEAR}`;
+    notebookPage.classList.toggle('is-may-bday', mNum === BDAY_MONTH);
     const customSub = (CONFIG.monthSubtitles && (CONFIG.monthSubtitles[mNum] || CONFIG.monthSubtitles[String(mNum)])) || '';
     monthSubtitle.textContent = customSub;
     monthSubtitle.classList.toggle('hidden', !customSub);
@@ -780,7 +1034,8 @@
         const isViewed = viewedDays.has(dayKey);
         const tilt = (((day * 17 + mNum * 5) % 9) - 4) * 1.05;
 
-        cell.className = 'cal-day has-media' + (dayItems.length > 1 ? ' is-stack' : '');
+        const isBirthdayCell = (mNum === BDAY_MONTH && day === BDAY_DAY);
+        cell.className = 'cal-day has-media' + (dayItems.length > 1 ? ' is-stack' : '') + (isBirthdayCell ? ' is-birthday' : '');
         const numSpan = document.createElement('span');
         numSpan.className = 'cal-day-num';
         numSpan.textContent = day;
@@ -823,11 +1078,18 @@
 
         const sticker = document.createElement('img');
         sticker.className = 'px-sticker';
-        sticker.src = STICKER_SVGS[(day + mNum) % STICKER_SVGS.length];
+        sticker.src = isBirthdayCell ? STICKER_SVGS[0] : STICKER_SVGS[(day + mNum) % STICKER_SVGS.length];
         sticker.alt = '';
         mini.appendChild(sticker);
 
         cell.appendChild(mini);
+
+        if (isBirthdayCell) {
+          const bTag = document.createElement('span');
+          bTag.className = 'bday-cell-tag';
+          bTag.textContent = 'ДР ♥';
+          cell.appendChild(bTag);
+        }
 
         if (isViewed) {
           const chk = document.createElement('span');
@@ -849,8 +1111,15 @@
           openPolaroid(dayItems, 0);
         });
       } else {
-        cell.className = 'cal-day' + (isWeekend ? ' weekend' : '');
+        const isBirthdayEmpty = (mNum === BDAY_MONTH && day === BDAY_DAY);
+        cell.className = 'cal-day' + (isWeekend ? ' weekend' : '') + (isBirthdayEmpty ? ' is-birthday' : '');
         cell.textContent = day;
+        if (isBirthdayEmpty) {
+          const bTag = document.createElement('span');
+          bTag.className = 'bday-cell-tag';
+          bTag.textContent = 'ДР ♥';
+          cell.appendChild(bTag);
+        }
       }
 
       calendarGrid.appendChild(cell);
@@ -881,10 +1150,20 @@
     const dateObj = new Date(YEAR, item.month - 1, item.day);
     const weekday = WEEKDAYS_FULL[dateObj.getDay()];
 
-    polCaption.textContent = item.caption || 'Помнишь этот день?';
-    polDateLine.textContent = `${item.day} ${mInfo.gen}, ${weekday}`;
+    const isBday = (item.month === BDAY_MONTH && item.day === BDAY_DAY);
+    polaroidCard.classList.toggle('is-birthday', isBday);
+    polBdayRibbon.textContent = CONFIG.birthdayRibbon || '♥ 15 МАЯ • С ДНЁМ РОЖДЕНИЯ, УЛЬЯНА ♥';
+    polBdayRibbon.classList.toggle('hidden', !isBday);
+    polBdayNote.textContent = CONFIG.birthdayWarmNote || '';
+    polBdayNote.classList.toggle('hidden', !isBday || !CONFIG.birthdayWarmNote);
+
+    const defaultCap = isBday
+      ? (CONFIG.birthdayDefaultCaption || 'Тот самый букет с твоего дня рождения ♥')
+      : 'Помнишь этот день?';
+    polCaption.textContent = item.caption || defaultCap;
+    polDateLine.textContent = `${item.day} ${mInfo.gen} ${YEAR}, ${weekday}`;
     polDemoTag.classList.toggle('hidden', !item.isDemo);
-    polDoodle.textContent = item.day % 3 === 0 ? '★' : (item.day % 2 === 0 ? '♥' : '❄');
+    polDoodle.textContent = isBday ? '💐 ♥ 🎂' : (item.day % 3 === 0 ? '★' : (item.day % 2 === 0 ? '♥' : '❄'));
     polFileHint.textContent = item.isDemo ? '' : item.filename;
 
     polVideo.pause();
@@ -930,6 +1209,64 @@
   polVideo.addEventListener('pause', syncDucking);
   polVideo.addEventListener('ended', syncDucking);
 
+  let bdayFxRaf = null;
+  let bdayParts = [];
+
+  function stopBirthdayFx() {
+    if (bdayFxRaf) { cancelAnimationFrame(bdayFxRaf); bdayFxRaf = null; }
+    bdayParts = [];
+    polaroidFxCanvas.classList.add('hidden');
+  }
+
+  function startBirthdayFx() {
+    stopBirthdayFx();
+    const w = window.innerWidth;
+    const h = window.innerHeight;
+    polaroidFxCanvas.width = w;
+    polaroidFxCanvas.height = h;
+    polaroidFxCanvas.classList.remove('hidden');
+    const cols = ['#ff7ba0', '#ffd466', '#ffb8d0', '#fff0a8', '#ff547a'];
+    for (let i = 0; i < 48; i++) {
+      bdayParts.push({
+        x: Math.random() * w,
+        y: -20 - Math.random() * h * 0.6,
+        vx: (Math.random() - 0.5) * 32,
+        vy: 38 + Math.random() * 48,
+        size: 4 + (i % 3) * 2,
+        color: cols[i % cols.length],
+        phase: Math.random() * Math.PI * 2,
+        isHeart: i % 4 === 0
+      });
+    }
+    let lastT = performance.now();
+    const tick = (now) => {
+      const dt = Math.min(0.05, Math.max(0.001, (now - lastT) / 1000));
+      lastT = now;
+      polaroidFxCtx.clearRect(0, 0, polaroidFxCanvas.width, polaroidFxCanvas.height);
+      for (const p of bdayParts) {
+        p.y += p.vy * dt;
+        p.x += (p.vx + Math.sin(now * 0.002 + p.phase) * 22) * dt;
+        if (p.y > polaroidFxCanvas.height + 16) {
+          p.y = -12;
+          p.x = Math.random() * polaroidFxCanvas.width;
+        }
+        polaroidFxCtx.fillStyle = p.color;
+        const px = Math.round(p.x), py = Math.round(p.y);
+        if (p.isHeart) {
+          polaroidFxCtx.fillRect(px - 2, py, 2, 2);
+          polaroidFxCtx.fillRect(px + 2, py, 2, 2);
+          polaroidFxCtx.fillRect(px - 4, py + 2, 10, 2);
+          polaroidFxCtx.fillRect(px - 2, py + 4, 6, 2);
+          polaroidFxCtx.fillRect(px, py + 6, 2, 2);
+        } else {
+          polaroidFxCtx.fillRect(px, py, p.size, p.size);
+        }
+      }
+      bdayFxRaf = requestAnimationFrame(tick);
+    };
+    bdayFxRaf = requestAnimationFrame(tick);
+  }
+
   function openPolaroid(items, startIdx = 0) {
     activeDayItems = items;
     activeSlideIdx = startIdx;
@@ -938,9 +1275,19 @@
     renderPolaroidSlide();
     polaroidModal.classList.remove('hidden');
     polaroidModal.setAttribute('aria-hidden', 'false');
+
+    const cur = items[startIdx] || items[0];
+    if (cur && cur.month === BDAY_MONTH && cur.day === BDAY_DAY) {
+      Sfx.birthdayChime();
+      startBirthdayFx();
+    } else {
+      Sfx.polaroidSnap();
+      stopBirthdayFx();
+    }
   }
 
   function closePolaroid() {
+    stopBirthdayFx();
     polVideo.pause();
     polVideo.removeAttribute('src');
     syncDucking();
@@ -1276,9 +1623,7 @@
     facingDir = 1;
     walkScript = [];
     const g = CONFIG.greetingBubble || { who: 'zhenya', text: 'Уль, пошли? Я тут наш 2026 собрал!' };
-    activeBubble = typeof g === 'string'
-      ? { who: 'zhenya', text: g, until: 0 }
-      : { who: g.who || 'zhenya', text: g.text || '', until: 0 };
+    showBubble(g.who || 'zhenya', typeof g === 'string' ? g : g.text, 0);
     lastActionTs = performance.now();
     renderHudGrid();
     showToast('Прогресс сброшен');
@@ -1307,6 +1652,7 @@
       if (e.key === 'Escape') closeMonthModal();
       return;
     }
+    if (introActive) { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); dismissIntro(true); } return; }
     if ((e.key === ' ' || e.key === 'Enter' || e.key === 'ArrowRight') && pendingNodeIdx === null) {
       e.preventDefault();
       requestWalkToNode(getNextUnvisited());
@@ -1440,11 +1786,12 @@
       // Апрель: замёрзший прудик и первые цветы
       { x: nodes[3].x + 48, dy: 26, type: 'pond' },
       { x: nodes[3].x - 32, dy: -22, type: 'flowers' },
-      // Май: цветущие розовые деревья, цветы и скамейка
-      { x: nodes[4].x - 42, dy: -24, type: 'spring_tree' },
-      { x: nodes[4].x + 34, dy: -20, type: 'bench' },
-      { x: nodes[4].x + 76, dy: -26, type: 'spring_tree' },
-      { x: nodes[4].x + 18, dy: 20, type: 'flowers' },
+      // Май (15 мая ДР Ульяны!): цветущие деревья, праздничный тортик со свечками и букет!
+      { x: nodes[4].x - 54, dy: -26, type: 'spring_tree' },
+      { x: nodes[4].x - 24, dy: -19, type: 'bday_bouquet' },
+      { x: nodes[4].x + 26, dy: -19, type: 'bday_cake' },
+      { x: nodes[4].x + 62, dy: -26, type: 'spring_tree' },
+      { x: nodes[4].x + 16, dy: 21, type: 'flowers' },
       { x: nodes[4].x - 74, dy: 22, type: 'flowers' },
       // Июнь: гирлянды и фонарь
       { x: nodes[5].x - 34, dy: -24, type: 'lamp' },
@@ -1568,11 +1915,14 @@
     }
   }
 
-  function showBubble(who, text, durationMs = 2600) {
+  function showBubble(who, text, holdMs = 2600) {
     activeBubble = {
       who: who || 'zhenya',
-      text,
-      until: durationMs > 0 ? performance.now() + durationMs : 0
+      text: text || '',
+      shown: 0,
+      startTs: performance.now(),
+      holdMs,
+      lastBlipChar: 0
     };
   }
 
@@ -1614,6 +1964,7 @@
       const list = CONFIG.lockedPhrases || [{ who: 'zhenya', text: 'Не спеши, всё по порядку!' }];
       const line = list[lockedPhraseCursor % list.length];
       lockedPhraseCursor++;
+      Sfx.lockedBump();
       showBubble(line.who, line.text, 2800);
       return;
     }
@@ -1627,6 +1978,7 @@
       currentNodeIdx = idx;
       pendingNodeIdx = null;
       spawnHearts(nodes[idx].x, nodes[idx].y, 5);
+      Sfx.chestOpen();
       spawnChestBurst(nodes[idx].x, nodes[idx].y);
       openNode(idx);
       updateCtaButton();
@@ -1659,12 +2011,72 @@
     return { wx: bx + camX, wy: by };
   }
 
+  const INTERACTIVE_PROPS = new Set(['cat', 'snowman', 'mailbox', 'campfire', 'pumpkin', 'xmas', 'bday_bouquet', 'bday_cake', 'cabin']);
+
   function findHitNode(wx, wy) {
     const rad = isMobile ? 22 : 20;
     for (let i = 0; i < nodes.length; i++) {
       if (Math.hypot(wx - nodes[i].x, wy - (nodes[i].y - 3)) <= rad) return i;
     }
     return -1;
+  }
+
+  function findHitProp(wx, wy) {
+    const rad = isMobile ? 20 : 17;
+    for (const p of props) {
+      if (!INTERACTIVE_PROPS.has(p.type)) continue;
+      if (Math.hypot(wx - p.x, wy - (p.y - 9)) <= rad) return p;
+    }
+    return null;
+  }
+
+  function triggerEasterEgg(p) {
+    p.bounceUntil = performance.now() + 340;
+    lastActionTs = performance.now();
+
+    if (p.type === 'cat') {
+      Sfx.catMeow();
+      spawnHearts(p.x, p.y - 4, 5);
+      showBubble('ulyana', 'Мяу! Какой пушистый, забираем его!', 2800);
+    } else if (p.type === 'snowman') {
+      Sfx.boing();
+      for (let i = 0; i < 8; i++) {
+        snowPuffs.push({ x: p.x + (Math.random() - 0.5) * 10, y: p.y - 8, vx: (Math.random() - 0.5) * 28, vy: -14 - Math.random() * 16, life: 1 });
+      }
+      showBubble('zhenya', 'Снеговик передаёт тебе привет!', 2600);
+    } else if (p.type === 'mailbox') {
+      Sfx.bell();
+      spawnHearts(p.x, p.y - 8, 6);
+      showBubble('zhenya', 'Там валентинка для тебя: люблю тебя ♥', 3000);
+    } else if (p.type === 'campfire') {
+      Sfx.firePop();
+      for (let i = 0; i < 12; i++) {
+        campfireEmbers.push({ x: p.x + (Math.random() - 0.5) * 6, y: p.y - 6, vx: (Math.random() - 0.5) * 26, vy: -24 - Math.random() * 20, life: 1 });
+      }
+      showBubble('ulyana', 'Ого, аж рукам теплее стало!', 2600);
+    } else if (p.type === 'pumpkin') {
+      Sfx.spook();
+      spawnChestBurst(p.x, p.y);
+      showBubble('zhenya', 'Бу! Не испугалась, Уль? хаха', 2600);
+    } else if (p.type === 'xmas') {
+      Sfx.twinkle();
+      spawnChestBurst(p.x, p.y - 4);
+      showBubble('zhenya', 'Загадывай желание, пока гирлянда горит!', 3000);
+    } else if (p.type === 'bday_bouquet') {
+      Sfx.birthdayChime();
+      spawnHearts(p.x, p.y - 8, 7);
+      spawnChestBurst(p.x, p.y - 4);
+      showBubble('zhenya', '15 мая! Тот самый букет для тебя ♥', 3200);
+    } else if (p.type === 'bday_cake') {
+      Sfx.birthdayChime();
+      spawnChestBurst(p.x, p.y - 4);
+      showBubble('ulyana', 'Задуваю свечки! Желание загадала ♥', 3000);
+    } else if (p.type === 'cabin') {
+      Sfx.bell();
+      smokePuffs.push({ x: p.x + 7, y: p.y - 25, life: 1 });
+      smokePuffs.push({ x: p.x + 9, y: p.y - 28, life: 1 });
+      showBubble('zhenya', 'Там внутри тепло, чай и наш финал ♥', 2800);
+    }
   }
 
   mapCanvas.addEventListener('pointerdown', (e) => {
@@ -1693,7 +2105,8 @@
 
     const pt = screenToWorld(e.clientX, e.clientY);
     hoveredIdx = findHitNode(pt.wx, pt.wy);
-    mapCanvas.style.cursor = hoveredIdx >= 0 ? 'pointer' : 'grab';
+    hoveredProp = hoveredIdx >= 0 ? null : findHitProp(pt.wx, pt.wy);
+    mapCanvas.style.cursor = (hoveredIdx >= 0 || hoveredProp) ? 'pointer' : 'grab';
   });
 
   function endPointerDrag(e) {
@@ -1703,7 +2116,12 @@
     if (!dragMoved && e && typeof e.clientX === 'number') {
       const pt = screenToWorld(e.clientX, e.clientY);
       const hit = findHitNode(pt.wx, pt.wy);
-      if (hit >= 0) requestWalkToNode(hit);
+      if (hit >= 0) {
+        requestWalkToNode(hit);
+      } else {
+        const propHit = findHitProp(pt.wx, pt.wy);
+        if (propHit) triggerEasterEgg(propHit);
+      }
     }
   }
 
@@ -1763,6 +2181,7 @@
         lastFootTs = time;
         footprints.push({ x: Math.round(cur.x - 7), y: Math.round(cur.y + 1), life: 1 });
         footprints.push({ x: Math.round(cur.x + 7), y: Math.round(cur.y + 2), life: 1 });
+        Sfx.stepSnow();
         snowPuffs.push({ x: cur.x - facingDir * 10, y: cur.y + 1, vx: -facingDir * 9, vy: -11, life: 1 });
         if (footprints.length > 52) footprints.splice(0, 2);
       }
@@ -1774,7 +2193,9 @@
       walkScript = [];
       facingDir = 1;
       spawnHearts(nodes[arrived].x, nodes[arrived].y, 6);
+      if (arrived === BDAY_MONTH - 1) Sfx.birthdayChime(); else Sfx.chestOpen();
       spawnChestBurst(nodes[arrived].x, nodes[arrived].y);
+      triggerZoneBanner(arrived);
       updateCtaButton();
       openNode(arrived);
     } else {
@@ -1887,12 +2308,24 @@
             PixelArt.drawStamp(bufCtx, animAlt ? 'arch_1' : 'arch_2', sx, p.y);
             lightSources.push({ x: sx, y: p.y - 14, r: 46, rgb: [255, 224, 132], a: 0.18 * flickSlow });
           } else if (p.type === 'cat') {
-            PixelArt.drawStamp(bufCtx, animAlt ? 'cat_1' : 'cat_2', sx, p.y);
+            const cLift = p.bounceUntil && time < p.bounceUntil ? -Math.round(Math.sin(((p.bounceUntil - time) / 340) * Math.PI) * 6) : 0;
+            PixelArt.drawStamp(bufCtx, animAlt ? 'cat_1' : 'cat_2', sx, p.y + cLift);
           } else if (p.type === 'garland') {
             PixelArt.drawStamp(bufCtx, animAlt ? 'garland_1' : 'garland_2', sx, p.y);
             lightSources.push({ x: sx, y: p.y - 6, r: 26, rgb: [255, 214, 130], a: 0.13 * flickSlow });
+          } else if (p.type === 'bday_bouquet') {
+            const lift = p.bounceUntil && time < p.bounceUntil ? -Math.round(Math.sin(((p.bounceUntil - time) / 340) * Math.PI) * 5) : 0;
+            PixelArt.drawGlow(bufCtx, 'bday', sx, p.y - 8, flickSlow);
+            PixelArt.drawStamp(bufCtx, 'bday_bouquet', sx, p.y + lift);
+            lightSources.push({ x: sx, y: p.y - 8, r: 30, rgb: [255, 148, 186], a: 0.22 * flickSlow });
+          } else if (p.type === 'bday_cake') {
+            const lift = p.bounceUntil && time < p.bounceUntil ? -Math.round(Math.sin(((p.bounceUntil - time) / 340) * Math.PI) * 5) : 0;
+            PixelArt.drawGlow(bufCtx, 'bday', sx, p.y - 9, flickFire);
+            PixelArt.drawStamp(bufCtx, animAlt ? 'bday_cake_1' : 'bday_cake_2', sx, p.y + lift);
+            lightSources.push({ x: sx, y: p.y - 10, r: 30, rgb: [255, 224, 134], a: 0.24 * flickFire });
           } else {
-            PixelArt.drawStamp(bufCtx, p.type, sx, p.y);
+            const lift = p.bounceUntil && time < p.bounceUntil ? -Math.round(Math.sin(((p.bounceUntil - time) / 340) * Math.PI) * 5) : 0;
+            PixelArt.drawStamp(bufCtx, p.type, sx, p.y + lift);
           }
         }
       });
@@ -2012,16 +2445,31 @@
       bufCtx.globalAlpha = 1;
     }
 
-    if (activeBubble && activeBubble.text && (activeBubble.until === 0 || time < activeBubble.until)) {
-      const speakerX = activeBubble.who === 'ulyana' ? uScreenX : zScreenX;
-      PixelArt.drawSpeechBubble(
-        bufCtx,
-        activeBubble.text,
-        speakerX,
-        anchor.y - 36,
-        isMobile ? 190 : 230,
-        activeBubble.who
-      );
+    if (!introActive && activeBubble && activeBubble.text) {
+      if (!activeBubble.startTs) activeBubble.startTs = time;
+      const elapsedSec = Math.max(0, (time - activeBubble.startTs) / 1000);
+      const totalChars = activeBubble.text.length;
+      const typedChars = Math.min(totalChars, Math.floor(elapsedSec * 30) + 1);
+      const typingDoneMs = (totalChars / 30) * 1000;
+      const expired = activeBubble.holdMs > 0 && (time - activeBubble.startTs) > (typingDoneMs + activeBubble.holdMs);
+
+      if (!expired) {
+        if (typedChars > activeBubble.lastBlipChar && typedChars <= totalChars) {
+          const ch = activeBubble.text[typedChars - 1];
+          if (ch && ch !== ' ' && (typedChars % 2 === 1)) Sfx.voiceBlip(activeBubble.who);
+          activeBubble.lastBlipChar = typedChars;
+        }
+        const visibleText = activeBubble.text.slice(0, typedChars);
+        const speakerX = activeBubble.who === 'ulyana' ? uScreenX : zScreenX;
+        PixelArt.drawSpeechBubble(
+          bufCtx,
+          visibleText,
+          speakerX,
+          anchor.y - 36,
+          isMobile ? 190 : 232,
+          activeBubble.who
+        );
+      }
     }
 
     // 3. Nearest-neighbor перенос пиксельного буфера на полный экран
@@ -2073,6 +2521,7 @@
 
     const camCenterX = camX + bufW / 2;
     const seasonIdx = Math.max(0, Math.min(12, Math.floor((camCenterX - FIRST_STATION_X + 110) / STATION_GAP)));
+    if (isDraggingCam) triggerZoneBanner(seasonIdx);
     const windPush = isWalking ? -facingDir * 24 : 0;
 
     for (let i = 0; i < hdFlakes.length; i++) {

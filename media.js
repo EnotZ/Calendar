@@ -163,6 +163,37 @@ window.MediaLoader = (() => {
   }
 
   // Пиксельные сезонные демо-открытки (shape-rendering="crispEdges")
+  function makeBouquetDemoSvg() {
+    const svg = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 32 32" shape-rendering="crispEdges">
+      <rect x="0" y="0" width="32" height="32" fill="#2c1929"/>
+      <rect x="0" y="0" width="32" height="16" fill="#3e2138"/>
+      <rect x="4" y="4" width="1" height="1" fill="#ffe6a3"/>
+      <rect x="26" y="6" width="1" height="1" fill="#ffb8d0"/>
+      <rect x="8" y="9" width="1" height="1" fill="#fff"/>
+      <rect x="23" y="12" width="1" height="1" fill="#ffe6a3"/>
+      <rect x="12" y="18" width="8" height="10" fill="#e6cfa8"/>
+      <rect x="13" y="20" width="6" height="8" fill="#d1b588"/>
+      <rect x="11" y="17" width="10" height="3" fill="#f2dfc0"/>
+      <rect x="14" y="21" width="4" height="2" fill="#ff5c82"/>
+      <rect x="15" y="23" width="2" height="3" fill="#e63963"/>
+      <rect x="9" y="13" width="14" height="5" fill="#2b734a"/>
+      <rect x="10" y="14" width="12" height="3" fill="#3b9460"/>
+      <rect x="10" y="9" width="4" height="4" fill="#ff547a"/>
+      <rect x="11" y="10" width="2" height="2" fill="#ff9eb5"/>
+      <rect x="18" y="9" width="4" height="4" fill="#ff547a"/>
+      <rect x="19" y="10" width="2" height="2" fill="#ff9eb5"/>
+      <rect x="14" y="7" width="4" height="4" fill="#ff7a9c"/>
+      <rect x="15" y="8" width="2" height="2" fill="#fff0f4"/>
+      <rect x="13" y="11" width="6" height="4" fill="#e63963"/>
+      <rect x="15" y="12" width="2" height="2" fill="#ffd466"/>
+      <rect x="8" y="11" width="3" height="3" fill="#ffc2d6"/>
+      <rect x="21" y="11" width="3" height="3" fill="#ffc2d6"/>
+      <rect x="5" y="26" width="2" height="1" fill="#ff7ba0"/>
+      <rect x="25" y="25" width="2" height="1" fill="#ffd466"/>
+    </svg>`;
+    return 'data:image/svg+xml;charset=UTF-8,' + encodeURIComponent(svg);
+  }
+
   function makePixelDemoSvg(month1, variant) {
     const season = (month1 === 12 || month1 <= 2) ? 'winter'
       : (month1 <= 5) ? 'spring'
@@ -262,6 +293,7 @@ window.MediaLoader = (() => {
     ],
     5: [
       { day: 9, caption: 'Тёплый майский вечер' },
+      { day: 15, caption: 'Тот самый букет с твоего дня рождения ♥', isBouquetDemo: true },
       { day: 24, caption: 'Закат над парком' }
     ],
     6: [
@@ -308,7 +340,7 @@ window.MediaLoader = (() => {
           day: Math.min(tpl.day, daysInMonth(year, m)),
           seq: i,
           type: 'photo',
-          url: makePixelDemoSvg(m, i + 1),
+          url: tpl.isBouquetDemo ? makeBouquetDemoSvg() : makePixelDemoSvg(m, i + 1),
           filename: `demo_${String(m).padStart(2, '0')}_${tpl.day}.svg`,
           caption: tpl.caption,
           isDemo: true
