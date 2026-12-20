@@ -7,7 +7,7 @@
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=Caveat:wght@500;600;700&family=Press+Start+2P&family=Tiny5&display=swap" rel="stylesheet">
-  <link rel="stylesheet" href="style.css?v=3">
+  <link rel="stylesheet" href="style.css?v=4">
 </head>
 <body>
   <main id="game-screen" class="game-screen">
@@ -62,7 +62,7 @@
     </div>
   </main>
 
-  <!-- Перекидной календарь на спирали (БЕЗ стрелок перелистывания месяцев!) -->
+  <!-- Перекидной календарь на спирали -->
   <div id="month-modal" class="modal hidden" aria-hidden="true">
     <div class="calendar-notebook">
       <div class="spiral-rings" aria-hidden="true"></div>
@@ -118,7 +118,7 @@
   <div id="final-lock-modal" class="modal hidden" aria-hidden="true">
     <div class="px-dialog">
       <button id="close-final-lock" class="px-close-btn" aria-label="Закрыть">X</button>
-      <div class="px-dialog-kicker">ПОДАРОК 2026</div>
+      <div class="px-dialog-kicker">ПОДАРОК ДЛЯ УЛЬЯНЫ</div>
       <h2>ПОЧТИ ДОШЛИ!</h2>
       <p id="lock-desc" class="px-dialog-text"></p>
       <div class="px-stats-row">
@@ -141,15 +141,15 @@
 
     <div class="final-wrap">
       <header class="final-head">
-        <h2 id="final-title">Спасибо за этот год</h2>
-        <p id="final-subtitle">Ульяна и Женя • 2026</p>
+        <h2 id="final-title">Спасибо тебе за этот год</h2>
+        <p id="final-subtitle">Для Ульяны от Жени • 2026</p>
         <p id="final-demo-note" class="final-demo-chip hidden">ДЕМО-РЕЖИМ • ЗАКИНЬ СВОИ ФОТО В photos/01..12</p>
       </header>
 
       <div id="heart-stage" class="heart-stage">
         <div id="heart-cards-layer" class="heart-cards-layer"></div>
         <div id="heart-center-caption" class="heart-center-caption">
-          <span id="heart-center-main">12 месяцев рядом</span>
+          <span id="heart-center-main">12 месяцев с тобой</span>
           <small id="heart-center-sub">кликни на любой кадр</small>
         </div>
         <div id="heart-empty-box" class="heart-empty-box hidden">
@@ -206,7 +206,7 @@
       <button id="close-letter" class="px-close-btn polaroid-x" aria-label="Закрыть письмо">X</button>
       <div class="letter-sheet">
         <div class="letter-kicker">С НОВЫМ 2027 ГОДОМ</div>
-        <h3 id="letter-title">Для Ульяны</h3>
+        <h3 id="letter-title">Ульяне</h3>
         <p id="letter-body" class="letter-hand-body"></p>
         <div id="letter-sign" class="letter-hand-sign">Твой Женя</div>
         <button id="letter-ok" class="arcade-btn compact letter-btn">ЗАКРЫТЬ</button>
@@ -217,9 +217,9 @@
   <div id="toast" class="px-toast hidden" role="status" aria-live="polite"></div>
 
   <audio id="bg-audio" loop preload="metadata"></audio>
-  <script src="config.js?v=3"></script>
-  <script src="sprites.js?v=3"></script>
-  <script src="media.js?v=3"></script>
-  <script src="app.js?v=3"></script>
+  <script src="config.js?v=4"></script>
+  <script src="sprites.js?v=4"></script>
+  <script src="media.js?v=4"></script>
+  <script src="app.js?v=4"></script>
 </body>
 </html>

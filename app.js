@@ -4,7 +4,8 @@
     names: 'Ульяна и Женя',
     strictOrder: true,
     showDemoWhenEmpty: true,
-    greetingBubble: { who: 'zhenya', text: 'Ну чё, пошли вспоминать наш 2026?' },
+    greetingBubble: { who: 'zhenya', text: 'Уль, пошли? Я тут наш 2026 собрал!' },
+    arrivalPhrases: {},
     walkDialogues: {},
     lockedPhrases: [{ who: 'zhenya', text: 'Не спеши, всё по порядку!' }],
     idlePhrases: [{ who: 'ulyana', text: 'Жми кнопку снизу, пошли дальше!' }],
@@ -212,7 +213,7 @@
   let dragStartClientX = 0;
   let dragStartCamX = 0;
 
-  const greet = CONFIG.greetingBubble || { who: 'zhenya', text: 'Ну чё, пошли вспоминать наш 2026?' };
+  const greet = CONFIG.greetingBubble || { who: 'zhenya', text: 'Уль, пошли? Я тут наш 2026 собрал!' };
   let activeBubble = typeof greet === 'string'
     ? { who: 'zhenya', text: greet, until: 0 }
     : { who: greet.who || 'zhenya', text: greet.text || '', until: 0 };
@@ -225,10 +226,16 @@
   const footprints = [];
   const snowPuffs = [];
   const hearts = [];
-  const particles = [];
+  const sparkles = [];
+  const campfireEmbers = [];
+  const windWisps = [];
+  const hdFlakes = [];
   const smokePuffs = [];
+  let chestFlash = { x: 0, y: 0, life: 0 };
   let lastSmokeTs = 0;
   let lastFootTs = 0;
+  let lastEmberTs = 0;
+  let lastWispTs = 0;
 
   const WAVE_BARS = 34;
   let isDemoVoiceMode = false;
@@ -1268,7 +1275,7 @@
     manualCamOffset = 0;
     facingDir = 1;
     walkScript = [];
-    const g = CONFIG.greetingBubble || { who: 'zhenya', text: 'Ну чё, пошли вспоминать наш 2026?' };
+    const g = CONFIG.greetingBubble || { who: 'zhenya', text: 'Уль, пошли? Я тут наш 2026 собрал!' };
     activeBubble = typeof g === 'string'
       ? { who: 'zhenya', text: g, until: 0 }
       : { who: g.who || 'zhenya', text: g.text || '', until: 0 };
@@ -1512,15 +1519,18 @@
     const anchor = pathSamples[Math.round(pathPos)] || { x: START_X };
     camX = clampCam(anchor.x - bufW * (isMobile ? 0.35 : 0.32));
 
-    particles.length = 0;
-    const pCount = isMobile ? 36 : 56;
-    for (let i = 0; i < pCount; i++) {
-      particles.push({
-        x: Math.random() * bufW,
-        y: Math.random() * bufH,
-        speed: 0.16 + Math.random() * 0.28,
-        drift: Math.random() * Math.PI * 2,
-        big: i % 5 === 0
+    hdFlakes.length = 0;
+    const fCount = isMobile ? 55 : 95;
+    for (let i = 0; i < fCount; i++) {
+      const layer = i % 3;
+      hdFlakes.push({
+        x: Math.random() * mapCanvas.width,
+        y: Math.random() * mapCanvas.height,
+        layer,
+        size: layer === 0 ? 2 : (layer === 1 ? 3 : 4.5),
+        vy: layer === 0 ? 24 + Math.random() * 14 : (layer === 1 ? 42 + Math.random() * 20 : 68 + Math.random() * 28),
+        vx: -10 - layer * 7 + (Math.random() - 0.5) * 14,
+        phase: Math.random() * Math.PI * 2
       });
     }
   }
@@ -1529,13 +1539,31 @@
     return Math.max(0, Math.min(Math.max(0, WORLD_W - bufW), val));
   }
 
-  function spawnHearts(wx, wy, count = 4) {
+  function spawnHearts(wx, wy, count = 5) {
     for (let i = 0; i < count; i++) {
       hearts.push({
-        x: wx + (Math.random() - 0.5) * 14,
+        x: wx + (Math.random() - 0.5) * 16,
         y: wy - 18 + (Math.random() - 0.5) * 6,
-        vy: -0.3 - Math.random() * 0.2,
+        vx: (Math.random() - 0.5) * 10,
+        vy: -18 - Math.random() * 14,
         life: 1
+      });
+    }
+  }
+
+  function spawnChestBurst(wx, wy) {
+    chestFlash = { x: wx, y: wy - 6, life: 1 };
+    const cols = ['#fff6bd', '#ffcb3c', '#ff85a2', '#ffffff'];
+    for (let i = 0; i < 18; i++) {
+      const ang = (i / 18) * Math.PI * 2 + (Math.random() - 0.5) * 0.3;
+      const spd = 22 + Math.random() * 38;
+      sparkles.push({
+        x: wx,
+        y: wy - 7,
+        vx: Math.cos(ang) * spd,
+        vy: Math.sin(ang) * spd - 16,
+        life: 1,
+        color: cols[i % cols.length]
       });
     }
   }
@@ -1551,16 +1579,20 @@
   function openNode(idx) {
     lastActionTs = performance.now();
     if (nodes[idx].isFinal) {
-      showBubble('ulyana', 'Вау, открываем финал!', 2500);
+      showBubble('zhenya', 'С Новым годом, родная ♥', 2800);
       openFinalFlow(false);
     } else {
       const m = MONTHS[idx];
       const hasVoice = Boolean(mediaStore && mediaStore.months[m.id].voice);
-      showBubble(
-        idx % 2 === 0 ? 'zhenya' : 'ulyana',
-        hasVoice ? `${m.name}! Слушай голосовое!` : `${m.name}! Глянем фотки?`,
-        2600
-      );
+      const arrMap = CONFIG.arrivalPhrases || {};
+      const custom = arrMap[idx] || arrMap[String(idx)];
+      if (hasVoice) {
+        showBubble('zhenya', `${m.name}! Включай там голосовое`, 2800);
+      } else if (custom && custom.text) {
+        showBubble(custom.who || 'zhenya', custom.text, 2800);
+      } else {
+        showBubble(idx % 2 === 0 ? 'zhenya' : 'ulyana', `${m.name}! Открывай скорее`, 2600);
+      }
       renderMonthCalendar(idx);
     }
   }
@@ -1594,7 +1626,8 @@
     if (Math.abs(targetPos - pathPos) < 2) {
       currentNodeIdx = idx;
       pendingNodeIdx = null;
-      spawnHearts(nodes[idx].x, nodes[idx].y, 4);
+      spawnHearts(nodes[idx].x, nodes[idx].y, 5);
+      spawnChestBurst(nodes[idx].x, nodes[idx].y);
       openNode(idx);
       updateCtaButton();
       return;
@@ -1604,8 +1637,9 @@
     const dlgMap = CONFIG.walkDialogues || {};
     const customDlg = dlgMap[idx] || dlgMap[String(idx)];
     if (Array.isArray(customDlg) && customDlg.length > 0 && targetPos > walkStartPos) {
+      const len = customDlg.length;
       walkScript = customDlg.map((entry, i) => ({
-        triggerAt: i === 0 ? 0.08 : Math.min(0.84, 0.1 + (i / customDlg.length) * 0.8),
+        triggerAt: len === 1 ? 0.12 : (0.05 + (i / len) * 0.88),
         who: entry.who || (i % 2 === 0 ? 'zhenya' : 'ulyana'),
         text: entry.text
       }));
@@ -1681,23 +1715,36 @@
 
   let prevFrameTime = performance.now();
 
-  function renderGame(time) {
-    const dt = Math.min(48, Math.max(4, time - prevFrameTime));
-    prevFrameTime = time;
-    const dtFactor = dt / 16.67;
+  function drawLightBloom(ctx2, screenX, screenY, radiusPx, r, g, b, alpha) {
+    if (screenX < -radiusPx || screenX > mapCanvas.width + radiusPx) return;
+    const grad = ctx2.createRadialGradient(screenX, screenY, 0, screenX, screenY, radiusPx);
+    grad.addColorStop(0, `rgba(${r},${g},${b},${alpha.toFixed(3)})`);
+    grad.addColorStop(0.45, `rgba(${r},${g},${b},${(alpha * 0.36).toFixed(3)})`);
+    grad.addColorStop(1, `rgba(${r},${g},${b},0)`);
+    ctx2.fillStyle = grad;
+    ctx2.beginPath();
+    ctx2.arc(screenX, screenY, radiusPx, 0, Math.PI * 2);
+    ctx2.fill();
+  }
 
+  function renderGame(time) {
+    // Честный dt в секундах: идеально стабильные 60 FPS (и 120/144 Гц без ускорения)
+    const dtSec = Math.min(0.05, Math.max(0.001, (time - prevFrameTime) / 1000));
+    prevFrameTime = time;
+
+    // 1. Уютная прогулка (~4.6 сек между месяцами под 3 реплики диалога)
     let isWalking = false;
     const diff = targetPos - pathPos;
-    if (Math.abs(diff) > 0.35) {
+    if (Math.abs(diff) > 0.3) {
       isWalking = true;
       const totalSpan = Math.max(1, Math.abs(targetPos - walkStartPos));
-      const baseSpeed = totalSpan > 160 ? Math.min(2.2, totalSpan / 195) : 0.44;
-      const step = Math.min(Math.abs(diff), baseSpeed * dtFactor);
+      const speedPerSec = totalSpan > 160 ? Math.min(130, totalSpan / 3.1) : 24.0;
+      const step = Math.min(Math.abs(diff), speedPerSec * dtSec);
       pathPos += Math.sign(diff) * step;
 
       facingDir = diff >= 0 ? 1 : -1;
 
-      if (time - walkAnimTs > 155) {
+      if (time - walkAnimTs > 145) {
         walkAnimTs = time;
         walkStep4 = (walkStep4 + 1) % 4;
       }
@@ -1708,16 +1755,16 @@
       for (let i = 0; i < walkScript.length; i++) {
         if (!walkScriptShown.has(i) && prog >= walkScript[i].triggerAt) {
           walkScriptShown.add(i);
-          showBubble(walkScript[i].who, walkScript[i].text, 2300);
+          showBubble(walkScript[i].who, walkScript[i].text, 2200);
         }
       }
 
-      if (time - lastFootTs > 210) {
+      if (time - lastFootTs > 195) {
         lastFootTs = time;
         footprints.push({ x: Math.round(cur.x - 7), y: Math.round(cur.y + 1), life: 1 });
         footprints.push({ x: Math.round(cur.x + 7), y: Math.round(cur.y + 2), life: 1 });
-        snowPuffs.push({ x: cur.x - facingDir * 10, y: cur.y + 1, vx: -facingDir * 0.14, vy: -0.18, life: 1 });
-        if (footprints.length > 48) footprints.splice(0, 2);
+        snowPuffs.push({ x: cur.x - facingDir * 10, y: cur.y + 1, vx: -facingDir * 9, vy: -11, life: 1 });
+        if (footprints.length > 52) footprints.splice(0, 2);
       }
     } else if (pendingNodeIdx !== null) {
       pathPos = targetPos;
@@ -1726,7 +1773,8 @@
       pendingNodeIdx = null;
       walkScript = [];
       facingDir = 1;
-      spawnHearts(nodes[arrived].x, nodes[arrived].y, 5);
+      spawnHearts(nodes[arrived].x, nodes[arrived].y, 6);
+      spawnChestBurst(nodes[arrived].x, nodes[arrived].y);
       updateCtaButton();
       openNode(arrived);
     } else {
@@ -1742,7 +1790,7 @@
         if (idles.length) {
           const line = idles[idlePhraseCursor % idles.length];
           idlePhraseCursor++;
-          showBubble(line.who, line.text, 3400);
+          showBubble(line.who, line.text, 3600);
         }
       }
     }
@@ -1753,9 +1801,11 @@
     if (!isDraggingCam) {
       const leadRatio = isMobile ? 0.34 : 0.32;
       const targetCam = clampCam(anchor.x - bufW * leadRatio + manualCamOffset);
-      camX += (targetCam - camX) * Math.min(1, 0.08 * dtFactor);
+      const camLerp = 1 - Math.exp(-5.8 * dtSec);
+      camX += (targetCam - camX) * camLerp;
     }
 
+    // 2. Рисуем кэшированный пиксельный мир на bufCanvas
     PixelArt.drawParallaxBackdrop(bufCtx, bufW, bufH, horizonY, camX, WORLD_W, time);
 
     if (bridgePos.x - camX > -60 && bridgePos.x - camX < bufW + 60) {
@@ -1764,67 +1814,90 @@
 
     const pond = props.find(p => p.type === 'pond');
     if (pond && pond.x - camX > -40 && pond.x - camX < bufW + 40) {
-      PixelArt.drawIcePond(bufCtx, pond.x - camX, pond.y);
+      PixelArt.drawIcePond(bufCtx, pond.x - camX, pond.y, time);
     }
 
     PixelArt.drawRoad(bufCtx, pathSamples, camX, bufW, visited.size);
 
     for (let i = footprints.length - 1; i >= 0; i--) {
       const fp = footprints[i];
-      fp.life -= 0.0018 * dtFactor;
+      fp.life -= 0.11 * dtSec;
       if (fp.life <= 0) { footprints.splice(i, 1); continue; }
       const fx = Math.round(fp.x - camX);
       if (fx < -4 || fx > bufW + 4) continue;
-      bufCtx.fillStyle = fp.life > 0.5 ? '#8590a8' : '#adb5c7';
+      bufCtx.fillStyle = fp.life > 0.5 ? '#828da8' : '#adb6c9';
       bufCtx.fillRect(fx, fp.y, 2, 1);
     }
 
     const cabin = props.find(p => p.type === 'cabin');
-    if (cabin && Math.abs(cabin.x - camX - bufW / 2) < bufW && time - lastSmokeTs > 420) {
+    if (cabin && Math.abs(cabin.x - camX - bufW / 2) < bufW && time - lastSmokeTs > 380) {
       lastSmokeTs = time;
       smokePuffs.push({ x: cabin.x + 7, y: cabin.y - 25, life: 1 });
     }
 
+    const lightSources = [];
     const nextIdx = getNextUnvisited();
     const queue = [];
-    const animAlt = Math.floor(time / 480) % 2 === 0;
+    const animAlt = Math.floor(time / 460) % 2 === 0;
+    const flickSlow = 0.88 + 0.12 * Math.sin(time * 0.005);
+    const flickFire = 0.82 + 0.18 * Math.sin(time * 0.016) * Math.cos(time * 0.009);
 
     for (const p of props) {
       if (p.type === 'pond') continue;
       const sx = p.x - camX;
-      if (sx < -42 || sx > bufW + 42) continue;
+      if (sx < -44 || sx > bufW + 44) continue;
+
+      if (p.type === 'campfire' && time - lastEmberTs > 120) {
+        campfireEmbers.push({
+          x: p.x + (Math.random() - 0.5) * 6,
+          y: p.y - 6,
+          vx: (Math.random() - 0.5) * 12,
+          vy: -16 - Math.random() * 14,
+          life: 1
+        });
+      }
+
       queue.push({
         y: p.y,
         draw: () => {
           if (p.type === 'cabin') {
-            PixelArt.drawDitherGlow(bufCtx, sx - 4, p.y - 4, 16, 8, 'rgba(255,212,110,0.22)', 'rgba(255,220,125,0.22)');
+            PixelArt.drawGlow(bufCtx, 'cabin', sx - 4, p.y - 4, flickSlow);
             PixelArt.drawStamp(bufCtx, animAlt ? 'cabin_1' : 'cabin_2', sx, p.y);
+            lightSources.push({ x: sx - 4, y: p.y - 6, r: 44, rgb: [255, 206, 108], a: 0.22 * flickSlow });
           } else if (p.type === 'lamp') {
-            PixelArt.drawDitherGlow(bufCtx, sx, p.y - 16, 14, 6, 'rgba(255,220,125,0.24)', 'rgba(255,240,165,0.3)');
-            PixelArt.drawDitherGlow(bufCtx, sx, p.y + 1, 15, 7, 'rgba(255,215,120,0.24)', 'rgba(255,228,150,0.22)');
+            PixelArt.drawGlow(bufCtx, 'lamp_top', sx, p.y - 16, flickSlow);
+            PixelArt.drawGlow(bufCtx, 'lamp_ground', sx, p.y + 1, flickSlow);
             PixelArt.drawStamp(bufCtx, 'lamp', sx, p.y);
+            lightSources.push({ x: sx, y: p.y - 16, r: 36, rgb: [255, 224, 134], a: 0.25 * flickSlow });
+            lightSources.push({ x: sx, y: p.y + 2, r: 32, rgb: [255, 206, 114], a: 0.14 * flickSlow });
           } else if (p.type === 'campfire') {
-            PixelArt.drawDitherGlow(bufCtx, sx, p.y - 4, 13, 6, 'rgba(255,145,55,0.28)', 'rgba(255,210,110,0.26)');
+            PixelArt.drawGlow(bufCtx, 'fire', sx, p.y - 4, flickFire);
             PixelArt.drawStamp(bufCtx, animAlt ? 'campfire_1' : 'campfire_2', sx, p.y);
+            lightSources.push({ x: sx, y: p.y - 5, r: 38, rgb: [255, 146, 60], a: 0.28 * flickFire });
           } else if (p.type === 'pumpkin') {
-            PixelArt.drawDitherGlow(bufCtx, sx, p.y - 4, 9, 4, 'rgba(255,175,65,0.26)', 'rgba(255,215,115,0.26)');
+            PixelArt.drawGlow(bufCtx, 'pumpkin', sx, p.y - 4, flickFire);
             PixelArt.drawStamp(bufCtx, 'pumpkin', sx, p.y);
+            lightSources.push({ x: sx, y: p.y - 4, r: 22, rgb: [255, 174, 68], a: 0.22 * flickFire });
           } else if (p.type === 'xmas') {
-            PixelArt.drawDitherGlow(bufCtx, sx, p.y - 10, 15, 7, 'rgba(255,220,120,0.22)', 'rgba(255,240,160,0.22)');
+            PixelArt.drawGlow(bufCtx, 'xmas', sx, p.y - 10, flickSlow);
             PixelArt.drawStamp(bufCtx, animAlt ? 'xmas_1' : 'xmas_2', sx, p.y);
+            lightSources.push({ x: sx, y: p.y - 12, r: 42, rgb: [255, 220, 122], a: 0.22 * flickSlow });
           } else if (p.type === 'arch') {
-            PixelArt.drawDitherGlow(bufCtx, sx, p.y - 16, 18, 9, 'rgba(255,218,125,0.2)', 'rgba(255,240,165,0.2)');
+            PixelArt.drawGlow(bufCtx, 'arch', sx, p.y - 14, flickSlow);
             PixelArt.drawStamp(bufCtx, animAlt ? 'arch_1' : 'arch_2', sx, p.y);
+            lightSources.push({ x: sx, y: p.y - 14, r: 46, rgb: [255, 224, 132], a: 0.18 * flickSlow });
           } else if (p.type === 'cat') {
             PixelArt.drawStamp(bufCtx, animAlt ? 'cat_1' : 'cat_2', sx, p.y);
           } else if (p.type === 'garland') {
             PixelArt.drawStamp(bufCtx, animAlt ? 'garland_1' : 'garland_2', sx, p.y);
+            lightSources.push({ x: sx, y: p.y - 6, r: 26, rgb: [255, 214, 130], a: 0.13 * flickSlow });
           } else {
             PixelArt.drawStamp(bufCtx, p.type, sx, p.y);
           }
         }
       });
     }
+    if (time - lastEmberTs > 120) lastEmberTs = time;
 
     nodes.forEach((node, idx) => {
       const sx = node.x - camX;
@@ -1834,17 +1907,24 @@
         draw: () => {
           if (node.isFinal) {
             PixelArt.drawFinalGift(bufCtx, sx, node.y, visited.size >= 12, hoveredIdx === idx, time);
+            if (visited.size >= 12) {
+              lightSources.push({ x: sx, y: node.y - 10, r: 54, rgb: [255, 118, 152], a: 0.30 * flickSlow });
+            }
           } else {
             const b = mediaStore ? mediaStore.months[idx + 1] : null;
+            const isNextNode = idx === nextIdx;
             PixelArt.drawCheckpoint(bufCtx, sx, node.y, node, {
               visited: visited.has(idx),
               hovered: hoveredIdx === idx,
-              isNext: idx === nextIdx,
-              locked: STRICT_ORDER && !visited.has(idx) && idx !== nextIdx,
+              isNext: isNextNode,
+              locked: STRICT_ORDER && !visited.has(idx) && !isNextNode,
               photoCount: b && !b.isDemo ? b.items.length : 0,
               hasVoice: Boolean(b && b.voice && b.voice.url),
               isReal: Boolean(b && !b.isDemo && b.items.length > 0)
             }, time);
+            if (isNextNode) {
+              lightSources.push({ x: sx, y: node.y - 6, r: 34, rgb: [255, 214, 102], a: 0.20 * flickSlow });
+            }
           }
         }
       });
@@ -1867,11 +1947,39 @@
     queue.sort((a, b) => a.y - b.y);
     queue.forEach(q => q.draw());
 
+    if (chestFlash.life > 0) {
+      chestFlash.life = Math.max(0, chestFlash.life - 1.8 * dtSec);
+      lightSources.push({ x: chestFlash.x - camX, y: chestFlash.y, r: 58, rgb: [255, 232, 138], a: 0.42 * chestFlash.life });
+    }
+
+    for (let i = sparkles.length - 1; i >= 0; i--) {
+      const sp = sparkles[i];
+      sp.x += sp.vx * dtSec;
+      sp.y += sp.vy * dtSec;
+      sp.vy += 45 * dtSec;
+      sp.life -= 1.25 * dtSec;
+      if (sp.life <= 0) { sparkles.splice(i, 1); continue; }
+      bufCtx.globalAlpha = Math.max(0, sp.life);
+      bufCtx.fillStyle = sp.color;
+      bufCtx.fillRect(Math.round(sp.x - camX), Math.round(sp.y), sp.life > 0.45 ? 2 : 1, sp.life > 0.45 ? 2 : 1);
+      bufCtx.globalAlpha = 1;
+    }
+
+    for (let i = campfireEmbers.length - 1; i >= 0; i--) {
+      const em = campfireEmbers[i];
+      em.x += (em.vx + Math.sin(time * 0.01 + i) * 6) * dtSec;
+      em.y += em.vy * dtSec;
+      em.life -= 0.9 * dtSec;
+      if (em.life <= 0) { campfireEmbers.splice(i, 1); continue; }
+      bufCtx.fillStyle = em.life > 0.5 ? '#ffe878' : '#ff7b33';
+      bufCtx.fillRect(Math.round(em.x - camX), Math.round(em.y), 1, 1);
+    }
+
     for (let i = snowPuffs.length - 1; i >= 0; i--) {
       const sp = snowPuffs[i];
-      sp.x += sp.vx * dtFactor;
-      sp.y += sp.vy * dtFactor;
-      sp.life -= 0.035 * dtFactor;
+      sp.x += sp.vx * dtSec;
+      sp.y += sp.vy * dtSec;
+      sp.life -= 2.1 * dtSec;
       if (sp.life <= 0) { snowPuffs.splice(i, 1); continue; }
       bufCtx.fillStyle = sp.life > 0.5 ? '#ffffff' : 'rgba(235,240,250,0.55)';
       bufCtx.fillRect(Math.round(sp.x - camX), Math.round(sp.y), 2, 2);
@@ -1879,9 +1987,9 @@
 
     for (let i = smokePuffs.length - 1; i >= 0; i--) {
       const s = smokePuffs[i];
-      s.y -= 0.14 * dtFactor;
-      s.x += Math.sin(time * 0.002 + i) * 0.08 * dtFactor;
-      s.life -= 0.009 * dtFactor;
+      s.y -= 8.5 * dtSec;
+      s.x += Math.sin(time * 0.002 + i) * 5 * dtSec;
+      s.life -= 0.52 * dtSec;
       if (s.life <= 0) { smokePuffs.splice(i, 1); continue; }
       bufCtx.fillStyle = s.life > 0.5 ? '#eef2fa' : 'rgba(230,235,245,0.45)';
       bufCtx.fillRect(Math.round(s.x - camX), Math.round(s.y), s.life > 0.4 ? 3 : 2, 2);
@@ -1889,48 +1997,19 @@
 
     for (let i = hearts.length - 1; i >= 0; i--) {
       const h = hearts[i];
-      h.y += h.vy * dtFactor;
-      h.life -= 0.017 * dtFactor;
+      h.x += h.vx * dtSec;
+      h.y += h.vy * dtSec;
+      h.life -= 1.0 * dtSec;
       if (h.life <= 0) { hearts.splice(i, 1); continue; }
       const hx = Math.round(h.x - camX), hy = Math.round(h.y);
+      bufCtx.globalAlpha = Math.max(0, h.life);
       bufCtx.fillStyle = '#ff5470';
       bufCtx.fillRect(hx - 1, hy, 1, 1);
       bufCtx.fillRect(hx + 1, hy, 1, 1);
       bufCtx.fillRect(hx - 2, hy + 1, 5, 1);
       bufCtx.fillRect(hx - 1, hy + 2, 3, 1);
       bufCtx.fillRect(hx, hy + 3, 1, 1);
-    }
-
-    const camCenterX = camX + bufW / 2;
-    const seasonIdx = Math.max(0, Math.min(12, Math.floor((camCenterX - FIRST_STATION_X + 110) / STATION_GAP)));
-    for (let i = 0; i < particles.length; i++) {
-      const p = particles[i];
-      if (seasonIdx >= 5 && seasonIdx <= 7 && i % 3 === 0) {
-        p.x += Math.sin(time * 0.0018 + p.drift) * 0.22 * dtFactor;
-        p.y += Math.cos(time * 0.0015 + p.drift) * 0.16 * dtFactor;
-        if (p.y < horizonY) p.y = horizonY + 12 + Math.random() * (bufH - horizonY - 24);
-        if (p.y > bufH - 8) p.y = bufH - 12;
-        if (p.x < 0) p.x = bufW;
-        if (p.x > bufW) p.x = 0;
-        const glow = Math.sin(time * 0.006 + p.drift) > 0;
-        bufCtx.fillStyle = glow ? '#ffe878' : 'rgba(255, 224, 110, 0.45)';
-        bufCtx.fillRect(Math.round(p.x), Math.round(p.y), 2, 2);
-      } else {
-        p.y += p.speed * dtFactor;
-        p.x += (Math.sin(time * 0.0012 + p.drift) * 0.14 - (isWalking ? facingDir * 0.08 : 0)) * dtFactor;
-        if (p.y > bufH + 2) { p.y = -2; p.x = Math.random() * bufW; }
-        if (p.x < -2) p.x = bufW + 1;
-        if (p.x > bufW + 2) p.x = -1;
-
-        if ((seasonIdx === 4) && i % 4 === 0) {
-          bufCtx.fillStyle = '#ffc7dc';
-        } else if ((seasonIdx === 8 || seasonIdx === 9) && i % 4 === 0) {
-          bufCtx.fillStyle = i % 8 === 0 ? '#f08b36' : '#f7c548';
-        } else {
-          bufCtx.fillStyle = p.big ? '#ffffff' : 'rgba(255, 255, 255, 0.72)';
-        }
-        bufCtx.fillRect(Math.round(p.x), Math.round(p.y), p.big ? 2 : 1, p.big ? 2 : 1);
-      }
+      bufCtx.globalAlpha = 1;
     }
 
     if (activeBubble && activeBubble.text && (activeBubble.until === 0 || time < activeBubble.until)) {
@@ -1940,14 +2019,100 @@
         activeBubble.text,
         speakerX,
         anchor.y - 36,
-        isMobile ? 186 : 226,
+        isMobile ? 190 : 230,
         activeBubble.who
       );
     }
 
+    // 3. Nearest-neighbor перенос пиксельного буфера на полный экран
+    const cw = mapCanvas.width;
+    const ch = mapCanvas.height;
+    const scaleX = cw / bufW;
+    const scaleY = ch / bufH;
     mapCtx.imageSmoothingEnabled = false;
-    mapCtx.clearRect(0, 0, mapCanvas.width, mapCanvas.height);
-    mapCtx.drawImage(bufCanvas, 0, 0, bufW, bufH, 0, 0, mapCanvas.width, mapCanvas.height);
+    mapCtx.clearRect(0, 0, cw, ch);
+    mapCtx.drawImage(bufCanvas, 0, 0, bufW, bufH, 0, 0, cw, ch);
+
+    // 4. Гладкий 60 FPS слой освещения, эффектов и 3-слойного снега поверх пикселей
+    mapCtx.save();
+    mapCtx.globalCompositeOperation = 'lighter';
+
+    const moonGrad = mapCtx.createRadialGradient(cw * 0.83, ch * 0.10, 0, cw * 0.83, ch * 0.10, Math.max(cw, ch) * 0.42);
+    moonGrad.addColorStop(0, 'rgba(180, 212, 255, 0.11)');
+    moonGrad.addColorStop(0.5, 'rgba(140, 185, 255, 0.04)');
+    moonGrad.addColorStop(1, 'rgba(0, 0, 0, 0)');
+    mapCtx.fillStyle = moonGrad;
+    mapCtx.fillRect(0, 0, cw, ch);
+
+    for (const ls of lightSources) {
+      drawLightBloom(mapCtx, ls.x * scaleX, ls.y * scaleY, ls.r * scaleX, ls.rgb[0], ls.rgb[1], ls.rgb[2], ls.a);
+    }
+    mapCtx.restore();
+
+    if (time - lastWispTs > 2800 && windWisps.length < 3) {
+      lastWispTs = time;
+      windWisps.push({
+        x: cw + 80,
+        y: ch * (0.36 + Math.random() * 0.48),
+        len: 70 + Math.random() * 110,
+        speed: 220 + Math.random() * 140,
+        alpha: 0.14 + Math.random() * 0.1
+      });
+    }
+    for (let i = windWisps.length - 1; i >= 0; i--) {
+      const ww = windWisps[i];
+      ww.x -= ww.speed * dtSec;
+      if (ww.x + ww.len < -20) { windWisps.splice(i, 1); continue; }
+      const wg = mapCtx.createLinearGradient(ww.x, ww.y, ww.x + ww.len, ww.y);
+      wg.addColorStop(0, 'rgba(235, 244, 255, 0)');
+      wg.addColorStop(0.5, `rgba(235, 244, 255, ${ww.alpha.toFixed(2)})`);
+      wg.addColorStop(1, 'rgba(235, 244, 255, 0)');
+      mapCtx.fillStyle = wg;
+      mapCtx.fillRect(ww.x, ww.y, ww.len, 2);
+    }
+
+    const camCenterX = camX + bufW / 2;
+    const seasonIdx = Math.max(0, Math.min(12, Math.floor((camCenterX - FIRST_STATION_X + 110) / STATION_GAP)));
+    const windPush = isWalking ? -facingDir * 24 : 0;
+
+    for (let i = 0; i < hdFlakes.length; i++) {
+      const f = hdFlakes[i];
+      if (seasonIdx >= 5 && seasonIdx <= 7 && f.layer === 2) {
+        f.x += (Math.sin(time * 0.0018 + f.phase) * 28 + windPush * 0.4) * dtSec;
+        f.y += Math.cos(time * 0.0014 + f.phase) * 20 * dtSec;
+        if (f.y < ch * 0.3) f.y = ch * 0.35 + Math.random() * ch * 0.5;
+        if (f.y > ch - 20) f.y = ch - 30;
+        if (f.x < -10) f.x = cw + 10;
+        if (f.x > cw + 10) f.x = -10;
+        const glow = 0.45 + 0.55 * Math.sin(time * 0.005 + f.phase);
+        mapCtx.fillStyle = `rgba(255, 232, 118, ${(glow * 0.32).toFixed(2)})`;
+        mapCtx.fillRect(f.x - 4, f.y - 4, 11, 11);
+        mapCtx.fillStyle = `rgba(255, 246, 178, ${glow.toFixed(2)})`;
+        mapCtx.fillRect(f.x, f.y, 3, 3);
+      } else {
+        f.y += f.vy * dtSec;
+        f.x += (f.vx + Math.sin(time * 0.0015 + f.phase) * 18 + windPush * (0.4 + f.layer * 0.35)) * dtSec;
+        if (f.y > ch + 6) { f.y = -6; f.x = Math.random() * cw; }
+        if (f.x < -8) f.x = cw + 6;
+        if (f.x > cw + 8) f.x = -6;
+
+        if (seasonIdx === 4 && f.layer === 2) {
+          mapCtx.fillStyle = 'rgba(255, 194, 218, 0.88)';
+        } else if ((seasonIdx === 8 || seasonIdx === 9) && f.layer === 2) {
+          mapCtx.fillStyle = (i & 1) === 0 ? 'rgba(242, 138, 54, 0.88)' : 'rgba(248, 198, 72, 0.88)';
+        } else {
+          const al = f.layer === 0 ? 0.38 : (f.layer === 1 ? 0.65 : 0.9);
+          mapCtx.fillStyle = `rgba(248, 252, 255, ${al})`;
+        }
+        mapCtx.fillRect(f.x, f.y, f.size, f.size);
+      }
+    }
+
+    const vig = mapCtx.createRadialGradient(cw * 0.5, ch * 0.52, Math.min(cw, ch) * 0.36, cw * 0.5, ch * 0.52, Math.max(cw, ch) * 0.78);
+    vig.addColorStop(0, 'rgba(0, 0, 0, 0)');
+    vig.addColorStop(1, 'rgba(8, 10, 22, 0.38)');
+    mapCtx.fillStyle = vig;
+    mapCtx.fillRect(0, 0, cw, ch);
 
     requestAnimationFrame(renderGame);
   }
