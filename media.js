@@ -124,6 +124,9 @@ window.MediaLoader = (() => {
 
   function parseAudioMonth(filename) {
     const base = stripExt(filename).toLowerCase().trim();
+    if (/^(final|finale|end|finish|финал|djo)/.test(base)) {
+      return 'final';
+    }
     if (/^(bg|background|music|theme|song|ost|фон|музыка)/.test(base)) {
       return 'bg';
     }
@@ -156,6 +159,7 @@ window.MediaLoader = (() => {
       sourceLabel: 'демо-режим',
       months,
       bgAudio: null,
+      finalAudio: null,
       totalPhotos: 0,
       totalVoices: 0,
       manifestEntries: []
@@ -430,7 +434,9 @@ window.MediaLoader = (() => {
         const target = parseAudioMonth(fname);
         manifestEntries.push({ path: `audio/${fname}` });
 
-        if (target === 'bg' && !store.bgAudio) {
+        if (target === 'final' && !store.finalAudio) {
+          store.finalAudio = { url: file.url, name: fname, relPath: normPath, isDemo: false };
+        } else if (target === 'bg' && !store.bgAudio) {
           store.bgAudio = { url: file.url, name: fname, relPath: normPath, isDemo: false };
         } else if (typeof target === 'number' && !store.months[target].voice) {
           store.months[target].voice = {
@@ -489,7 +495,7 @@ window.MediaLoader = (() => {
       populateDemoForEmptyMonths(store, year);
     }
 
-    if (store.totalPhotos === 0 && store.totalVoices === 0 && !store.bgAudio) {
+    if (store.totalPhotos === 0 && store.totalVoices === 0 && !store.bgAudio && !store.finalAudio) {
       store.source = 'demo';
       store.sourceLabel = config.showDemoWhenEmpty ? 'демо-режим' : 'пусто';
     }
@@ -532,8 +538,8 @@ window.MediaLoader = (() => {
       }));
 
     const store = assembleStore(rawFiles, 'manifest', 'media.json', config);
-    if (store.totalPhotos > 0 || store.totalVoices > 0 || store.bgAudio) {
-      store.sourceLabel = `${store.totalPhotos} фото • ${store.totalVoices} голос${store.bgAudio ? ' • ♫' : ''}`;
+    if (store.totalPhotos > 0 || store.totalVoices > 0 || store.bgAudio || store.finalAudio) {
+      store.sourceLabel = `${store.totalPhotos} фото • ${store.totalVoices} голос${(store.bgAudio || store.finalAudio) ? ' • ♫' : ''}`;
     }
     return store;
   }
@@ -587,8 +593,8 @@ window.MediaLoader = (() => {
             url: './' + encodeRepoPath(p)
           }));
           const store = assembleStore(rawFiles, 'github', 'GitHub', config);
-          if (store.totalPhotos > 0 || store.totalVoices > 0 || store.bgAudio) {
-            store.sourceLabel = `GitHub: ${store.totalPhotos} фото • ${store.totalVoices} голос${store.bgAudio ? ' • ♫' : ''}`;
+          if (store.totalPhotos > 0 || store.totalVoices > 0 || store.bgAudio || store.finalAudio) {
+            store.sourceLabel = `GitHub: ${store.totalPhotos} фото • ${store.totalVoices} голос${(store.bgAudio || store.finalAudio) ? ' • ♫' : ''}`;
           }
           return store;
         }
@@ -631,8 +637,8 @@ window.MediaLoader = (() => {
     }
 
     const store = assembleStore(rawFiles, 'local', 'локально', config);
-    if (store.totalPhotos > 0 || store.totalVoices > 0 || store.bgAudio) {
-      store.sourceLabel = `локально: ${store.totalPhotos} фото • ${store.totalVoices} голос${store.bgAudio ? ' • ♫' : ''}`;
+    if (store.totalPhotos > 0 || store.totalVoices > 0 || store.bgAudio || store.finalAudio) {
+      store.sourceLabel = `локально: ${store.totalPhotos} фото • ${store.totalVoices} голос${(store.bgAudio || store.finalAudio) ? ' • ♫' : ''}`;
     }
     return store;
   }

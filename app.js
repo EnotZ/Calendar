@@ -30,8 +30,10 @@
   const BDAY_MONTH = CONFIG.birthdayMonth || 5;
   const BDAY_DAY = CONFIG.birthdayDay || 15;
   const STRICT_ORDER = CONFIG.strictOrder !== false;
-  const BG_VOL = typeof CONFIG.bgMusicVolume === 'number' ? Math.max(0.05, Math.min(1, CONFIG.bgMusicVolume)) : 0.42;
+  const BG_VOL = typeof CONFIG.bgMusicVolume === 'number' ? Math.max(0.05, Math.min(1, CONFIG.bgMusicVolume)) : 0.40;
   const BG_DUCK_VOL = typeof CONFIG.bgMusicDuckVolume === 'number' ? Math.max(0, Math.min(BG_VOL, CONFIG.bgMusicDuckVolume)) : 0.08;
+  const FINAL_VOL = typeof CONFIG.finalMusicVolume === 'number' ? Math.max(0.05, Math.min(1, CONFIG.finalMusicVolume)) : 0.52;
+  const FINAL_START_SEC = typeof CONFIG.finalMusicStartSec === 'number' ? Math.max(0, CONFIG.finalMusicStartSec) : 0;
 
   const MONTHS = [
     { id: 1, shortName: 'ЯНВ', name: 'Январь', gen: 'января', folder: '01' },
@@ -177,6 +179,7 @@
   const letterOkBtn = document.getElementById('letter-ok');
 
   const bgAudio = document.getElementById('bg-audio');
+  const finalAudio = document.getElementById('final-audio');
 
   introTitleEl.textContent = CONFIG.introTitle || 'Для Ульяны';
   introSubEl.textContent = CONFIG.introSubtitle || 'От Жени • 12 месяцев рядом в одной маленькой игре';
@@ -482,9 +485,11 @@
   const BgMusic = (() => {
     let wantPlaying = false;
     let userMuted = false;
-    let hasRealTrack = false;
+    let hasBgTrack = false;
+    let hasFinalTrack = false;
+    let inFinale = false;
     let isDucked = false;
-    let fadeRaf = null;
+    const activeFades = new Map();
     let synthMaster = null;
     let synthTimer = null;
     let step = 0;
@@ -497,6 +502,10 @@
     ];
     const BASS = [174.61, 174.61, 196.00, 196.00, 146.83, 146.83, 130.81, 130.81];
 
+    function useFinalNow() {
+      return inFinale && hasFinalTrack && Boolean(finalAudio.getAttribute('src'));
+    }
+
     function updateUi() {
       musicBtn.classList.toggle('is-playing', wantPlaying);
       musicBtn.classList.toggle('is-ducked', wantPlaying && isDucked);
@@ -506,26 +515,35 @@
       finalMusicBtn.textContent = wantPlaying ? (isDucked ? '♫ ТИШЕ' : '♫ ПАУЗА') : '♫ МУЗЫКА';
     }
 
-    function stopFade() {
-      if (fadeRaf) { cancelAnimationFrame(fadeRaf); fadeRaf = null; }
+    function cancelFade(el) {
+      const id = activeFades.get(el);
+      if (id) {
+        cancelAnimationFrame(id);
+        activeFades.delete(el);
+      }
     }
 
-    function fadeHtmlAudio(targetVol, durationMs = 360) {
-      stopFade();
-      const startVol = Number.isFinite(bgAudio.volume) ? bgAudio.volume : BG_VOL;
+    function fadeEl(el, targetVol, durationMs = 420, onDone = null) {
+      cancelFade(el);
+      const startVol = Number.isFinite(el.volume) ? el.volume : 0;
       const clamped = Math.max(0, Math.min(1, targetVol));
       if (durationMs <= 0 || Math.abs(clamped - startVol) < 0.005) {
-        bgAudio.volume = clamped;
+        el.volume = clamped;
+        if (onDone) onDone();
         return;
       }
       const startTime = performance.now();
       const tick = (now) => {
         const t = Math.min(1, (now - startTime) / durationMs);
-        bgAudio.volume = startVol + (clamped - startVol) * t;
-        if (t < 1) fadeRaf = requestAnimationFrame(tick);
-        else fadeRaf = null;
+        el.volume = startVol + (clamped - startVol) * t;
+        if (t < 1) {
+          activeFades.set(el, requestAnimationFrame(tick));
+        } else {
+          activeFades.delete(el);
+          if (onDone) onDone();
+        }
       };
-      fadeRaf = requestAnimationFrame(tick);
+      activeFades.set(el, requestAnimationFrame(tick));
     }
 
     function ensureMaster() {
@@ -548,7 +566,7 @@
     }
 
     function playChipTick() {
-      if (!wantPlaying || hasRealTrack) return;
+      if (!wantPlaying || hasBgTrack || useFinalNow()) return;
       const info = ensureMaster();
       if (!info) return;
       const { ac, master } = info;
@@ -588,25 +606,46 @@
 
     function stopChip() {
       if (synthTimer) { clearInterval(synthTimer); synthTimer = null; }
-      if (synthMaster && sharedAudioCtx) fadeSynth(0.0001, 0.25);
+      if (synthMaster && sharedAudioCtx) fadeSynth(0.0001, 0.35);
     }
 
     function startChip() {
       stopChip();
       if (!ensureMaster()) return;
-      fadeSynth(isDucked ? (demoPlaying ? 0.0001 : 0.12) : 0.72, 0.4);
+      fadeSynth(isDucked ? (demoPlaying ? 0.0001 : 0.12) : 0.72, 0.45);
       playChipTick();
       synthTimer = setInterval(playChipTick, 360);
     }
 
-    function start(notify = false) {
-      wantPlaying = true;
-      userMuted = false;
-      if (hasRealTrack && bgAudio.src) {
+    function playActive(notify = false, resetFinalTime = false) {
+      if (useFinalNow()) {
+        stopChip();
+        if (!bgAudio.paused) fadeEl(bgAudio, 0, 550, () => bgAudio.pause());
+        if (resetFinalTime && FINAL_START_SEC > 0) {
+          try { finalAudio.currentTime = FINAL_START_SEC; } catch (_) {}
+        } else if (resetFinalTime) {
+          try { finalAudio.currentTime = 0; } catch (_) {}
+        }
+        finalAudio.volume = 0.01;
+        finalAudio.play().then(() => {
+          fadeEl(finalAudio, isDucked ? BG_DUCK_VOL : FINAL_VOL, 900);
+          updateUi();
+          if (notify) showToast('Музыка включена');
+        }).catch(() => {
+          wantPlaying = false;
+          updateUi();
+          if (notify) showToast('Тапни ещё раз, чтобы включить');
+        });
+        return;
+      }
+
+      if (!finalAudio.paused) fadeEl(finalAudio, 0, 500, () => finalAudio.pause());
+
+      if (hasBgTrack && bgAudio.getAttribute('src')) {
         stopChip();
         bgAudio.volume = 0.01;
         bgAudio.play().then(() => {
-          fadeHtmlAudio(isDucked ? BG_DUCK_VOL : BG_VOL, 600);
+          fadeEl(bgAudio, isDucked ? BG_DUCK_VOL : BG_VOL, 650);
           updateUi();
           if (notify) showToast('Музыка включена');
         }).catch(() => {
@@ -622,12 +661,20 @@
       }
     }
 
+    function start(notify = false) {
+      wantPlaying = true;
+      userMuted = false;
+      playActive(notify, false);
+    }
+
     function stop(byUser = true) {
       wantPlaying = false;
       if (byUser) userMuted = true;
-      stopFade();
+      cancelFade(bgAudio);
+      cancelFade(finalAudio);
       stopChip();
       bgAudio.pause();
+      finalAudio.pause();
       updateUi();
     }
 
@@ -636,42 +683,67 @@
       else start(true);
     }
 
-    function attachSource(bgMeta) {
-      const wasPlaying = wantPlaying;
-      const newUrl = bgMeta && bgMeta.url ? bgMeta.url : '';
-      if (newUrl && bgAudio.getAttribute('data-url') === newUrl) return;
-      bgAudio.pause();
-      bgAudio.removeAttribute('src');
-      bgAudio.removeAttribute('data-url');
-      stopChip();
+    function bindEl(el, meta) {
+      const newUrl = meta && meta.url ? meta.url : '';
+      if (newUrl && el.getAttribute('data-url') === newUrl) return Boolean(newUrl);
+      cancelFade(el);
+      el.pause();
+      el.removeAttribute('src');
+      el.removeAttribute('data-url');
       if (newUrl) {
-        hasRealTrack = true;
-        bgAudio.src = newUrl;
-        bgAudio.setAttribute('data-url', newUrl);
-        bgAudio.load();
-        if (wasPlaying) start(false);
-      } else {
-        hasRealTrack = false;
-        if (wasPlaying) startChip();
+        el.src = newUrl;
+        el.setAttribute('data-url', newUrl);
+        el.load();
+        return true;
       }
+      return false;
+    }
+
+    function attachSources(bgMeta, finalMeta) {
+      const wasPlaying = wantPlaying;
+      hasBgTrack = bindEl(bgAudio, bgMeta);
+      hasFinalTrack = bindEl(finalAudio, finalMeta);
+      if (wasPlaying) playActive(false, false);
       updateUi();
     }
 
     function setDucked(duck) {
       isDucked = Boolean(duck);
       if (!wantPlaying) { updateUi(); return; }
-      if (hasRealTrack) fadeHtmlAudio(isDucked ? BG_DUCK_VOL : BG_VOL, isDucked ? 240 : 480);
-      else fadeSynth(isDucked ? (demoPlaying ? 0.0001 : 0.12) : 0.72, 0.28);
+      if (useFinalNow()) {
+        fadeEl(finalAudio, isDucked ? BG_DUCK_VOL : FINAL_VOL, isDucked ? 240 : 480);
+      } else if (hasBgTrack) {
+        fadeEl(bgAudio, isDucked ? BG_DUCK_VOL : BG_VOL, isDucked ? 240 : 480);
+      } else {
+        fadeSynth(isDucked ? (demoPlaying ? 0.0001 : 0.12) : 0.72, 0.28);
+      }
       updateUi();
     }
 
-    function autoStartIfAllowed() {
-      if (!CONFIG.autoStartMusicOnFinale || wantPlaying || userMuted) return;
-      start(false);
+    function enterFinale() {
+      inFinale = true;
+      if (wantPlaying) {
+        if (hasFinalTrack) playActive(false, true);
+      } else if (CONFIG.autoStartMusicOnFinale && !userMuted) {
+        wantPlaying = true;
+        playActive(false, true);
+      }
+      updateUi();
+    }
+
+    function leaveFinale() {
+      if (!inFinale) return;
+      inFinale = false;
+      if (wantPlaying && hasFinalTrack) {
+        playActive(false, false);
+      } else if (!finalAudio.paused) {
+        fadeEl(finalAudio, 0, 400, () => finalAudio.pause());
+      }
+      updateUi();
     }
 
     updateUi();
-    return { toggle, start, attachSource, setDucked, autoStartIfAllowed };
+    return { toggle, start, attachSources, setDucked, enterFinale, leaveFinale };
   })();
 
   function syncDucking() {
@@ -1572,7 +1644,7 @@
       resizeFx();
       finalModal.classList.remove('hidden');
       finalModal.setAttribute('aria-hidden', 'false');
-      BgMusic.autoStartIfAllowed();
+      BgMusic.enterFinale();
       requestAnimationFrame(() => build(false));
       if (!fxRaf) fxRaf = requestAnimationFrame(tickFx);
     }
@@ -1583,6 +1655,7 @@
       if (fxRaf) { cancelAnimationFrame(fxRaf); fxRaf = null; }
       finalModal.classList.add('hidden');
       finalModal.setAttribute('aria-hidden', 'true');
+      BgMusic.leaveFinale();
     }
 
     function handleResize() {
@@ -1607,9 +1680,9 @@
     lockVoicesCount.textContent = mediaStore ? mediaStore.totalVoices : 0;
     lockMonthsCount.textContent = `${visited.size}/12`;
     lockDesc.textContent = `Открыто ${visited.size} из 12 месяцев. Обойди оставшиеся сундуки по дороге, или загляни в финал для проверки.`;
-    lockBgStatus.innerHTML = mediaStore && mediaStore.bgAudio
-      ? `Фон: <code>${mediaStore.bgAudio.name}</code>`
-      : 'Фон: 8-битная мелодия (или закинь <code>audio/bg.mp3</code>)';
+    const bgName = mediaStore && mediaStore.bgAudio ? `<code>${mediaStore.bgAudio.name}</code>` : '8-бит';
+    const finName = mediaStore && mediaStore.finalAudio ? ` • Финал: <code>${mediaStore.finalAudio.name}</code>` : '';
+    lockBgStatus.innerHTML = `Фон: ${bgName}${finName}`;
     finalLockModal.classList.remove('hidden');
     finalLockModal.setAttribute('aria-hidden', 'false');
   }
@@ -1721,9 +1794,9 @@
   function applyMediaStore(store) {
     mediaStore = store;
     repoStatus.textContent = store.sourceLabel;
-    const hasReal = store.totalPhotos > 0 || store.totalVoices > 0 || Boolean(store.bgAudio);
+    const hasReal = store.totalPhotos > 0 || store.totalVoices > 0 || Boolean(store.bgAudio) || Boolean(store.finalAudio);
     exportManifestBtn.classList.toggle('hidden', !hasReal || store.source === 'manifest');
-    BgMusic.attachSource(store.bgAudio);
+    BgMusic.attachSources(store.bgAudio, store.finalAudio);
     renderHudGrid();
   }
 
@@ -2060,7 +2133,7 @@
   function openNode(idx) {
     lastActionTs = performance.now();
     if (nodes[idx].isFinal) {
-      showBubble('zhenya', 'С Новым годом, родная ♥', 2800);
+      showBubble('zhenya', 'С Новым годом, солнышко ♥', 2800);
       openFinalFlow(false);
     } else {
       const m = MONTHS[idx];
