@@ -617,18 +617,47 @@
       synthTimer = setInterval(playChipTick, 360);
     }
 
+    let finalUnlocked = false;
+    function unlockFinal() {
+      if (finalUnlocked || !hasFinalTrack || !finalAudio.getAttribute('src') || inFinale) return;
+      finalUnlocked = true;
+      const prevMuted = finalAudio.muted;
+      finalAudio.muted = true;
+      const p = finalAudio.play();
+      if (p && typeof p.then === 'function') {
+        p.then(() => {
+          finalAudio.pause();
+          try { finalAudio.currentTime = 0; } catch (_) {}
+          finalAudio.muted = prevMuted;
+        }).catch(() => {
+          finalAudio.muted = prevMuted;
+          finalUnlocked = false;
+        });
+      } else {
+        finalAudio.muted = prevMuted;
+      }
+    }
+
     function playActive(notify = false, resetFinalTime = false) {
       if (useFinalNow()) {
         stopChip();
-        if (!bgAudio.paused) fadeEl(bgAudio, 0, 550, () => bgAudio.pause());
+        if (!bgAudio.paused) {
+          if (isIOS) bgAudio.pause();
+          else fadeEl(bgAudio, 0, 550, () => bgAudio.pause());
+        }
         if (resetFinalTime && FINAL_START_SEC > 0) {
           try { finalAudio.currentTime = FINAL_START_SEC; } catch (_) {}
         } else if (resetFinalTime) {
           try { finalAudio.currentTime = 0; } catch (_) {}
         }
-        finalAudio.volume = 0.01;
+        if (isDucked && isIOS) {
+          finalAudio.pause();
+          updateUi();
+          return;
+        }
+        finalAudio.volume = isIOS ? 1 : 0.01;
         finalAudio.play().then(() => {
-          fadeEl(finalAudio, isDucked ? BG_DUCK_VOL : FINAL_VOL, 900);
+          if (!isIOS) fadeEl(finalAudio, isDucked ? BG_DUCK_VOL : FINAL_VOL, 900);
           updateUi();
           if (notify) showToast('Музыка включена');
         }).catch(() => {
@@ -639,13 +668,21 @@
         return;
       }
 
-      if (!finalAudio.paused) fadeEl(finalAudio, 0, 500, () => finalAudio.pause());
+      if (!finalAudio.paused) {
+        if (isIOS) finalAudio.pause();
+        else fadeEl(finalAudio, 0, 500, () => finalAudio.pause());
+      }
 
       if (hasBgTrack && bgAudio.getAttribute('src')) {
         stopChip();
-        bgAudio.volume = 0.01;
+        if (isDucked && isIOS) {
+          bgAudio.pause();
+          updateUi();
+          return;
+        }
+        bgAudio.volume = isIOS ? 1 : 0.01;
         bgAudio.play().then(() => {
-          fadeEl(bgAudio, isDucked ? BG_DUCK_VOL : BG_VOL, 650);
+          if (!isIOS) fadeEl(bgAudio, isDucked ? BG_DUCK_VOL : BG_VOL, 650);
           updateUi();
           if (notify) showToast('Музыка включена');
         }).catch(() => {
@@ -664,6 +701,7 @@
     function start(notify = false) {
       wantPlaying = true;
       userMuted = false;
+      unlockFinal();
       playActive(notify, false);
     }
 
@@ -711,9 +749,19 @@
       isDucked = Boolean(duck);
       if (!wantPlaying) { updateUi(); return; }
       if (useFinalNow()) {
-        fadeEl(finalAudio, isDucked ? BG_DUCK_VOL : FINAL_VOL, isDucked ? 240 : 480);
+        if (isIOS) {
+          if (isDucked) finalAudio.pause();
+          else finalAudio.play().catch(() => {});
+        } else {
+          fadeEl(finalAudio, isDucked ? BG_DUCK_VOL : FINAL_VOL, isDucked ? 240 : 480);
+        }
       } else if (hasBgTrack) {
-        fadeEl(bgAudio, isDucked ? BG_DUCK_VOL : BG_VOL, isDucked ? 240 : 480);
+        if (isIOS) {
+          if (isDucked) bgAudio.pause();
+          else bgAudio.play().catch(() => {});
+        } else {
+          fadeEl(bgAudio, isDucked ? BG_DUCK_VOL : BG_VOL, isDucked ? 240 : 480);
+        }
       } else {
         fadeSynth(isDucked ? (demoPlaying ? 0.0001 : 0.12) : 0.72, 0.28);
       }
@@ -737,13 +785,14 @@
       if (wantPlaying && hasFinalTrack) {
         playActive(false, false);
       } else if (!finalAudio.paused) {
-        fadeEl(finalAudio, 0, 400, () => finalAudio.pause());
+        if (isIOS) finalAudio.pause();
+        else fadeEl(finalAudio, 0, 400, () => finalAudio.pause());
       }
       updateUi();
     }
 
     updateUi();
-    return { toggle, start, attachSources, setDucked, enterFinale, leaveFinale };
+    return { toggle, start, unlockFinal, attachSources, setDucked, enterFinale, leaveFinale };
   })();
 
   function syncDucking() {
@@ -2170,6 +2219,7 @@
       return;
     }
 
+    if (idx === 12) BgMusic.unlockFinal();
     manualCamOffset = 0;
     pendingNodeIdx = idx;
     walkStartPos = pathPos;
