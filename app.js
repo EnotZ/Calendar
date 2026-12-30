@@ -882,14 +882,62 @@
 
 
 
+  function isMonthSkipped(idx) {
+    if (idx < 0 || idx >= 12) return false;
+    const mNum = idx + 1;
+    if (Array.isArray(CONFIG.skipMonths) && CONFIG.skipMonths.includes(mNum)) return true;
+    if (!CONFIG.skipEmptyMonths || !mediaStore) return false;
+    const b = mediaStore.months[mNum];
+    if (!b) return false;
+    const hasRealMedia = Array.isArray(b.items) && b.items.some(it => !it.isDemo);
+    const hasRealVoice = Boolean(b.voice && b.voice.url && !b.voice.isDemo);
+    return !hasRealMedia && !hasRealVoice;
+  }
+
+  function getActiveMonthIndices() {
+    const out = [];
+    for (let i = 0; i < 12; i++) {
+      if (!isMonthSkipped(i)) out.push(i);
+    }
+    return out;
+  }
+
+  function getActiveVisitedCount() {
+    let cnt = 0;
+    for (let i = 0; i < 12; i++) {
+      if (!isMonthSkipped(i) && visited.has(i)) cnt++;
+    }
+    return cnt;
+  }
+
+  function getTotalActiveMonths() {
+    return getActiveMonthIndices().length;
+  }
+
+  function allActiveVisited() {
+    const total = getTotalActiveMonths();
+    return total > 0 && getActiveVisitedCount() >= total;
+  }
+
+  function getRoadLitLimit() {
+    if (allActiveVisited()) return 12;
+    let last = -1;
+    for (let i = 0; i < 12; i++) {
+      if (!isMonthSkipped(i) && visited.has(i)) last = i;
+    }
+    return last < 0 ? 0 : last;
+  }
+
   function getNextUnvisited() {
     for (let i = 0; i < 12; i++) {
+      if (isMonthSkipped(i)) continue;
       if (!visited.has(i)) return i;
     }
     return 12;
   }
 
   function isNodeUnlocked(idx) {
+    if (isMonthSkipped(idx)) return false;
     if (!STRICT_ORDER) return true;
     const nextIdx = getNextUnvisited();
     return visited.has(idx) || idx === nextIdx;
@@ -911,9 +959,9 @@
       ctaIcon.textContent = '★';
       ctaText.textContent = 'К ФИНАЛУ!';
       ctaBtn.classList.add('is-final');
-    } else if (visited.size === 0) {
+    } else if (getActiveVisitedCount() === 0) {
       ctaIcon.textContent = '▶';
-      ctaText.textContent = `В ПУТЬ! ${MONTHS[0].name.toUpperCase()}`;
+      ctaText.textContent = `В ПУТЬ! ${MONTHS[nextIdx].name.toUpperCase()}`;
       ctaBtn.classList.remove('is-final');
     } else {
       ctaIcon.textContent = '►';
@@ -924,10 +972,13 @@
 
   function renderHudGrid() {
     const nextIdx = getNextUnvisited();
-    roadProgressNum.textContent = `${visited.size}/12`;
+    const activeCount = getTotalActiveMonths();
+    const doneCount = getActiveVisitedCount();
+    roadProgressNum.textContent = `${doneCount}/${activeCount}`;
 
     roadMiniDots.innerHTML = '';
     for (let i = 0; i < 12; i++) {
+      if (isMonthSkipped(i)) continue;
       const dot = document.createElement('span');
       dot.className = 'road-dot' +
         (visited.has(i) ? ' is-visited' : '') +
@@ -938,7 +989,7 @@
       roadMiniDots.appendChild(dot);
     }
     const fDot = document.createElement('span');
-    fDot.className = 'road-dot is-final' + (visited.size >= 12 ? ' is-unlocked' : '');
+    fDot.className = 'road-dot is-final' + (allActiveVisited() ? ' is-unlocked' : '');
     fDot.title = 'Финал';
     fDot.addEventListener('click', () => requestWalkToNode(12));
     roadMiniDots.appendChild(fDot);
@@ -947,12 +998,13 @@
   }
 
   function markMonthVisited(idx) {
-    const prev = visited.size;
+    const prevDone = getActiveVisitedCount();
+    const total = getTotalActiveMonths();
     visited.add(idx);
     safeSaveSet(VISITED_KEY, visited);
     renderHudGrid();
-    if (prev < 12 && visited.size === 12) {
-      showToast('Все 12 месяцев открыты! Пора к финальному подарку 🎁');
+    if (prevDone < total && getActiveVisitedCount() >= total) {
+      showToast('Все месяцы открыты! Пора к финальному подарку 🎁');
       if (nodes[12]) spawnHearts(nodes[12].x, nodes[12].y - 10, 8);
     }
   }
@@ -1727,8 +1779,10 @@
   function openFinalLock() {
     lockPhotosCount.textContent = mediaStore ? mediaStore.totalPhotos : 0;
     lockVoicesCount.textContent = mediaStore ? mediaStore.totalVoices : 0;
-    lockMonthsCount.textContent = `${visited.size}/12`;
-    lockDesc.textContent = `Открыто ${visited.size} из 12 месяцев. Обойди оставшиеся сундуки по дороге, или загляни в финал для проверки.`;
+    const totalAct = getTotalActiveMonths();
+    const doneAct = getActiveVisitedCount();
+    lockMonthsCount.textContent = `${doneAct}/${totalAct}`;
+    lockDesc.textContent = `Открыто ${doneAct} из ${totalAct} месяцев. Обойди оставшиеся сундуки по дороге, или загляни в финал для проверки.`;
     const bgName = mediaStore && mediaStore.bgAudio ? `<code>${mediaStore.bgAudio.name}</code>` : '8-бит';
     const finName = mediaStore && mediaStore.finalAudio ? ` • Финал: <code>${mediaStore.finalAudio.name}</code>` : '';
     lockBgStatus.innerHTML = `Фон: ${bgName}${finName}`;
@@ -1742,7 +1796,7 @@
   }
 
   function openFinalFlow(force = false) {
-    if (visited.size >= 12 || force) {
+    if (allActiveVisited() || force) {
       closeFinalLock();
       HeartFinale.open();
     } else {
@@ -1845,6 +1899,15 @@
     repoStatus.textContent = store.sourceLabel;
     const hasReal = store.totalPhotos > 0 || store.totalVoices > 0 || Boolean(store.bgAudio) || Boolean(store.finalAudio);
     exportManifestBtn.classList.toggle('hidden', !hasReal || store.source === 'manifest');
+    if (currentNodeIdx >= 0 && currentNodeIdx < 12 && isMonthSkipped(currentNodeIdx)) {
+      let back = currentNodeIdx - 1;
+      while (back >= 0 && isMonthSkipped(back)) back--;
+      currentNodeIdx = back;
+      if (nodes.length) {
+        pathPos = currentNodeIdx >= 0 ? nodes[currentNodeIdx].sampleIdx : 0;
+        targetPos = pathPos;
+      }
+    }
     BgMusic.attachSources(store.bgAudio, store.finalAudio);
     renderHudGrid();
   }
@@ -1936,7 +1999,8 @@
     });
 
     if (currentNodeIdx === -1 && visited.size > 0) {
-      currentNodeIdx = Math.max(...visited);
+      const validVis = Array.from(visited).filter(i => i >= 0 && i < 12 && !isMonthSkipped(i));
+      if (validVis.length) currentNodeIdx = Math.max(...validVis);
     }
     pathPos = currentNodeIdx >= 0 ? nodes[currentNodeIdx].sampleIdx : 0;
     targetPos = pathPos;
@@ -2202,6 +2266,7 @@
 
   function requestWalkToNode(idx) {
     if (idx < 0 || idx >= nodes.length) return;
+    if (!nodes[idx].isFinal && isMonthSkipped(idx)) return;
     lastActionTs = performance.now();
 
 
@@ -2258,8 +2323,28 @@
 
     const dlgMap = CONFIG.walkDialogues || {};
     const customDlg = dlgMap[idx] || dlgMap[String(idx)];
+    const skippedOnWay = [];
+    if (targetPos > walkStartPos && currentNodeIdx < idx - 1) {
+      for (let k = Math.max(0, currentNodeIdx + 1); k < idx; k++) {
+        if (isMonthSkipped(k)) skippedOnWay.push(k);
+      }
+    }
     let rawLines = [];
-    if (Array.isArray(customDlg) && customDlg.length > 0 && targetPos > walkStartPos) {
+    if (skippedOnWay.length > 0 && targetPos > walkStartPos) {
+      const sNotes = CONFIG.skippedMonthPhrases || {};
+      const firstSkip = skippedOnWay[0];
+      const skipDlg = dlgMap[firstSkip] || dlgMap[String(firstSkip)];
+      const evLine = Array.isArray(skipDlg) ? skipDlg.find(d => d && d.event) : null;
+      if (evLine) rawLines.push(evLine);
+      const customNote = sNotes[firstSkip + 1] || sNotes[String(firstSkip + 1)];
+      rawLines.push({
+        who: 'zhenya',
+        text: customNote || `${nodes[firstSkip].name} пролетаем, там не фоткались. Дальше ${nodes[idx].name.toLowerCase()}!`
+      });
+      if (Array.isArray(customDlg) && customDlg.length > 0) {
+        rawLines.push(customDlg[0]);
+      }
+    } else if (Array.isArray(customDlg) && customDlg.length > 0 && targetPos > walkStartPos) {
       rawLines = customDlg;
     } else if (targetPos < walkStartPos) {
       rawLines = [{ who: 'ulyana', text: `Вернёмся в ${nodes[idx].name.toLowerCase()}!` }];
@@ -2282,7 +2367,7 @@
     });
 
     const spanSamples = Math.abs(targetPos - walkStartPos);
-    if (spanSamples > 180) {
+    if (spanSamples > 180 && skippedOnWay.length === 0) {
       walkPlannedDurationSec = Math.min(4.8, Math.max(2.6, spanSamples / 70));
     } else {
       walkPlannedDurationSec = Math.max(4.6, cursorSec + 0.35);
@@ -2311,6 +2396,7 @@
   function findHitNode(wx, wy) {
     const rad = isMobile ? 22 : 20;
     for (let i = 0; i < nodes.length; i++) {
+      if (!nodes[i].isFinal && isMonthSkipped(i)) continue;
       if (Math.hypot(wx - nodes[i].x, wy - (nodes[i].y - 3)) <= rad) return i;
     }
     return -1;
@@ -2561,7 +2647,7 @@
       PixelArt.drawIcePond(bufCtx, pond.x - camX, pond.y, time);
     }
 
-    PixelArt.drawRoad(bufCtx, pathSamples, camX, bufW, visited.size);
+    PixelArt.drawRoad(bufCtx, pathSamples, camX, bufW, getRoadLitLimit());
 
     for (let i = footprints.length - 1; i >= 0; i--) {
       const fp = footprints[i];
@@ -2657,14 +2743,16 @@
     if (time - lastEmberTs > 120) lastEmberTs = time;
 
     nodes.forEach((node, idx) => {
+      if (!node.isFinal && isMonthSkipped(idx)) return;
       const sx = node.x - camX;
       if (sx < -36 || sx > bufW + 36) return;
       queue.push({
         y: node.y,
         draw: () => {
           if (node.isFinal) {
-            PixelArt.drawFinalGift(bufCtx, sx, node.y, visited.size >= 12, hoveredIdx === idx, time);
-            if (visited.size >= 12) {
+            const finReady = allActiveVisited();
+            PixelArt.drawFinalGift(bufCtx, sx, node.y, finReady, hoveredIdx === idx, time);
+            if (finReady) {
               lightSources.push({ x: sx, y: node.y - 10, r: 54, rgb: [255, 118, 152], a: 0.30 * flickSlow });
             }
           } else {
